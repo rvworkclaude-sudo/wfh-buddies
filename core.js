@@ -1,0 +1,109 @@
+/* WFH Buddies – BuddyHub Offline. No libraries or remote services. */
+(function(global){
+"use strict";
+const VERSION=1, STORAGE_KEY="buddyhub-offline-v1:"+((global.location&&new URL("./",global.location.href).pathname)||"/"), PREVIOUS_KEY=STORAGE_KEY+"-previous", TZ="Asia/Manila";
+const id=()=>global.crypto?.randomUUID?.()||Date.now().toString(36)+"-"+Math.random().toString(36).slice(2);
+const iso=()=>new Date().toISOString();
+const dateFmt=new Intl.DateTimeFormat("en-CA",{timeZone:TZ,year:"numeric",month:"2-digit",day:"2-digit"});
+const dateKey=(d=new Date())=>dateFmt.format(new Date(d));
+const timeKey=d=>new Intl.DateTimeFormat("en-GB",{timeZone:TZ,hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).format(new Date(d));
+const at=(d,t)=>new Date(d+"T"+t+":00+08:00");
+const dayAdd=(d,n)=>{let x=at(d,"12:00");x.setUTCDate(x.getUTCDate()+n);return dateKey(x)};
+const fmtDate=d=>new Intl.DateTimeFormat("en-PH",{timeZone:TZ,month:"short",day:"numeric",year:"numeric"}).format(d?.length===10?at(d,"12:00"):new Date(d));
+const shortDate=d=>new Intl.DateTimeFormat("en-PH",{timeZone:TZ,month:"short",day:"numeric"}).format(at(d,"12:00"));
+const clockFmt=new Intl.DateTimeFormat("en-PH",{timeZone:TZ,hour:"numeric",minute:"2-digit",hour12:true});
+const fmtTime=d=>d?clockFmt.format(new Date(d)):"—";
+const weekday=d=>new Intl.DateTimeFormat("en-PH",{timeZone:TZ,weekday:"short"}).format(at(d,"12:00"));
+const money=n=>new Intl.NumberFormat("en-PH",{style:"currency",currency:"PHP"}).format(Number(n)||0);
+const round=n=>Math.round((Number(n)+Number.EPSILON)*100)/100;
+const initials=n=>String(n||"Buddy").trim().split(/\s+/).slice(0,2).map(x=>x[0]?.toUpperCase()).join("");
+const hour=n=>(Number(n)||0).toFixed(2)+"h";
+const validDate=d=>typeof d==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(+at(d,"00:00"))&&dateKey(at(d,"12:00"))===d;
+const validTime=t=>typeof t==="string"&&/^([01]\d|2[0-3]):[0-5]\d$/.test(t);
+const validDateTime=t=>typeof t==="string"&&Number.isFinite(+new Date(t));
+const assert=(v,m)=>{if(!v)throw Error(m)};
+function rangeFor(d,cutoff="semi-monthly"){
+ const [y,m,day]=d.split("-").map(Number),prefix=d.slice(0,7),last=new Date(Date.UTC(y,m,0)).getUTCDate();
+ if(cutoff==="monthly")return [prefix+"-01",prefix+"-"+last];
+ if(cutoff==="weekly"){let wd=at(d,"12:00").getUTCDay();let s=dayAdd(d,-((wd+6)%7));return [s,dayAdd(s,6)]}
+ if(cutoff==="biweekly"){const anchor="2026-01-05",days=Math.floor((+at(d,"00:00")-+at(anchor,"00:00"))/86400000);const start=dayAdd(anchor,Math.floor(days/14)*14);return [start,dayAdd(start,13)]}
+ return day<=15?[prefix+"-01",prefix+"-15"]:[prefix+"-16",prefix+"-"+last]
+}
+function shiftSpan(s){let a=at(s.date,s.start),b=at(s.date,s.end);if(b<=a)b=new Date(+b+86400000);return [+a,+b]}
+function overlapMinutes(a,b,intervals){let parts=intervals.map(([x,y])=>[Math.max(a,x),Math.min(b,y)]).filter(([x,y])=>y>x).sort((p,q)=>p[0]-q[0]);let sum=0,end=-Infinity;for(const [x,y] of parts){sum+=Math.max(0,y-Math.max(x,end));end=Math.max(y,end)}return sum/60000}
+function empty(name="Administrator"){return {schema:VERSION,workspaceId:id(),mode:"admin",selfId:null,owner:{name},campaigns:[],buddies:[],shifts:[],punches:[],requests:[],adjustments:[],slips:[],messages:[],metrics:[],events:[],audit:[],notes:[],seatVisible:false,qr:{},demo:false,settings:{theme:"Light",dailyLimit:8},updatedAt:iso()}}
+function seed(){
+ const s=empty(),d=dateKey();s.demo=true;
+ s.campaigns=[{id:"c1",name:"Customer Care",color:"#6958d7",rate:180,type:"hourly",cutoff:"semi-monthly",delay:0,goal:45,metric:"Tickets resolved",goalType:"day"},{id:"c2",name:"Growth & Outreach",color:"#168f81",rate:220,type:"hourly",cutoff:"weekly",delay:0,goal:30,metric:"Qualified leads",goalType:"day"},{id:"c3",name:"Back Office",color:"#e79a41",rate:150,type:"hourly",cutoff:"monthly",delay:0,goal:25,metric:"Records processed",goalType:"day"}];
+ s.buddies=["Alex Santos","Mika Reyes","Jamie Cruz","Paolo Lim","Sam Rivera","Toni Garcia"].map((name,i)=>({id:"b"+i,name,email:"",role:"buddy",active:true,campaigns:i===0?["c1","c2"]:[s.campaigns[i%3].id],rates:{},limit:8,seat:"A"+(i+1),color:i,createdAt:iso()}));
+ for(let i=0;i<s.buddies.length;i++){const b=s.buddies[i];for(let j=-18;j<8;j++){const day=dayAdd(d,j);if([0,6].includes(at(day,"12:00").getUTCDay()))continue;const c=s.campaigns.find(c=>c.id===b.campaigns[0]);const a=i===0?"09:00":"09:00",z=i===0?"13:00":"17:00";s.shifts.push({id:"s"+i+"_"+j,buddyId:b.id,campaignId:c.id,date:day,start:a,end:z,kind:"work"});if(j<0){let start=at(day,i===1&&j%3===0?"09:18":a),end=at(day,z);s.punches.push({id:"p"+i+"_"+j,buddyId:b.id,campaignId:c.id,date:day,in:start.toISOString(),out:end.toISOString(),rate:c.rate,type:c.type,source:"demo",updatedAt:iso()})}if(i===0){let c2=s.campaigns[1];s.shifts.push({id:"sx_"+j,buddyId:b.id,campaignId:c2.id,date:day,start:"13:00",end:"17:00",kind:"work"});if(j<0)s.punches.push({id:"px_"+j,buddyId:b.id,campaignId:c2.id,date:day,in:at(day,"13:00").toISOString(),out:at(day,"17:00").toISOString(),rate:c2.rate,type:c2.type,source:"demo",updatedAt:iso()})}}}
+ s.requests=[{id:"r1",buddyId:"b1",campaignId:"c2",date:dayAdd(d,-1),type:"Fix punch",start:"09:00",end:"17:00",note:"Forgot to record my clock-out.",status:"Pending",updatedAt:iso()},{id:"r2",buddyId:"b3",campaignId:"c1",date:dayAdd(d,2),type:"Time off",start:"09:00",end:"17:00",note:"Personal appointment",status:"Pending",updatedAt:iso()}];
+ s.adjustments=[{id:"a1",buddyId:"b0",campaignId:"c1",date:d,amount:500,reason:"Excellent customer feedback"}];
+ s.messages=[{id:"m1",from:"admin",to:"team",body:"Welcome to BuddyHub! Have a great shift, team.",at:iso()},{id:"m2",from:"b0",to:"team",body:"Good morning, Buddies!",at:iso()}];
+ return s
+}
+const find=(a,x)=>a.find(r=>r.id===x);
+const upsert=(a,x)=>{let i=a.findIndex(r=>r.id===x.id);if(i<0)a.push(x);else a[i]=x};
+function getRate(s,b,c){return b.rates?.[c.id]??c.rate}
+function payRows(s,bid,start,end,cid){
+ const b=find(s.buddies,bid);if(!b)return [];
+ const punches=s.punches.filter(p=>p.buddyId===bid&&p.date>=start&&p.date<=end).sort((a,b)=>a.in.localeCompare(b.in));let used={},daily=new Set(),occupied={};let result=[];
+ for(const p of punches){const c=find(s.campaigns,p.campaignId),a=+new Date(p.in),z=p.out?+new Date(p.out):a,actual=p.out?Math.max(0,(z-a)/60000):0;
+ const shifts=s.shifts.filter(x=>x.buddyId===bid&&x.campaignId===p.campaignId&&x.date===p.date&&x.kind==="work");
+ const intervals=shifts.length?shifts.map(shiftSpan):[[a,z]];const worked=overlapMinutes(a,z,intervals);
+ const prior=occupied[p.date]||[];const overlap=overlapMinutes(a,z,prior);occupied[p.date]=[...prior,[a,z]];
+ const cap=Math.max(0,(Number(b.limit??8)*60)-(used[p.date]||0));const minutes=Math.min(cap,Math.max(0,worked-overlap));used[p.date]=(used[p.date]||0)+minutes;
+ const rate=Number(p.rate??(c?getRate(s,b,c):0))||0,type=p.type??c?.type??"hourly",key=p.date+":"+p.campaignId;
+ let amount=type==="hourly"?rate*minutes/60:minutes>0&&(type==="shift"||!daily.has(key))?rate:0;if(minutes>0)daily.add(key);
+ let late=shifts.length?Math.max(0,Math.floor((a-Math.min(...intervals.map(x=>x[0])))/60000)):0;
+ let flag=!p.out?"Missing clock-out":overlap>0?"Overlap":late>5?"Late":!shifts.length?"Unscheduled":worked<actual-.01?"Outside shift":p.edited?"Edited":"Complete";
+ result.push({...p,buddy:b.name,campaign:c?.name||"Unknown campaign",hours:minutes/60,minutes,actual:actual/60,rate,type,amount:round(amount),late,flag})
+ }
+ return cid&&cid!=="all"?result.filter(r=>r.campaignId===cid):result
+}
+function payroll(s,bid,start,end,cid){
+ const b=find(s.buddies,bid);if(!b)return {rows:[],adjustments:[],hours:0,basic:0,earned:0,net:0,future:0,adjust:0,deduction:0};
+ const rows=payRows(s,bid,start,end,cid);const adjustments=s.adjustments.filter(a=>a.buddyId===bid&&a.date>=start&&a.date<=end&&(!cid||cid==="all"||a.campaignId===cid));let basic=0,future=0,used={},daily=new Set();
+ for(const sh of s.shifts.filter(x=>x.buddyId===bid&&x.kind==="work"&&x.date>=start&&x.date<=end).sort((a,b)=>a.date.localeCompare(b.date)||a.start.localeCompare(b.start))){let c=find(s.campaigns,sh.campaignId);if(!c)continue;let [a,z]=shiftSpan(sh),min=Math.min((z-a)/60000,Math.max(0,b.limit*60-(used[sh.date]||0)));used[sh.date]=(used[sh.date]||0)+min;let key=sh.date+sh.campaignId,rate=getRate(s,b,c),amount=c.type==="hourly"?min*rate/60:min>0&&(c.type==="shift"||!daily.has(key))?rate:0;daily.add(key);if(!cid||cid==="all"||sh.campaignId===cid){basic+=amount;if(sh.date>dateKey())future+=amount}}
+ const earned=round(rows.reduce((a,r)=>a+r.amount,0)),adjust=round(adjustments.reduce((a,r)=>a+r.amount,0));return {rows,adjustments,hours:rows.reduce((a,r)=>a+r.hours,0),basic:round(basic),future:round(future),earned,adjust,net:round(earned+adjust),deduction:round(Math.max(0,basic-future-earned))}
+}
+function addAudit(s,actor,action,detail,before=null,after=null){s.audit.unshift({id:id(),at:iso(),actor,action,detail,before,after});s.audit=s.audit.slice(0,3000)}
+function currentStatus(s,b,now=new Date()){const d=dateKey(now);let clock=s.punches.find(p=>p.buddyId===b.id&&!p.out);if(clock){let shift=s.shifts.find(x=>x.buddyId===b.id&&x.campaignId===clock.campaignId&&x.date===clock.date&&x.kind==="work");return shift&&+new Date(clock.in)>shiftSpan(shift)[0]+300000?"Clocked in late":"On the clock"}let shifts=s.shifts.filter(x=>x.buddyId===b.id&&x.date===d);if(s.punches.some(p=>p.buddyId===b.id&&p.date===d&&p.out))return "Done today";if(shifts.some(x=>x.kind==="leave"))return "On leave";let work=shifts.filter(x=>x.kind==="work").sort((a,b)=>a.start.localeCompare(b.start));if(!work.length)return "Off today";return +now>shiftSpan(work[0])[0]+300000?"Late / absent":"Not in yet"}
+function checkCampaign(s,bid,cid){let b=find(s.buddies,bid),c=find(s.campaigns,cid);assert(b&&b.active,"Choose an active Buddy.");assert(c&&b.campaigns.includes(cid),"Select an assigned campaign.");return [b,c]}
+function clockIn(s,bid,cid,now=new Date()){const [b,c]=checkCampaign(s,bid,cid);assert(!s.punches.some(p=>p.buddyId===bid&&!p.out),"Clock out of your active shift first.");let d=dateKey(now);let overnight=s.shifts.find(x=>x.buddyId===bid&&x.campaignId===cid&&x.date===dayAdd(d,-1)&&x.kind==="work"&&+now>=shiftSpan(x)[0]&&+now<shiftSpan(x)[1]);if(overnight)d=overnight.date;const p={id:id(),buddyId:bid,campaignId:cid,date:d,in:now.toISOString(),out:null,rate:getRate(s,b,c),type:c.type,source:s.mode==="buddy"?"buddy-device":"local",updatedAt:iso()};s.punches.push(p);return p}
+function clockOut(s,bid,now=new Date()){const p=s.punches.find(x=>x.buddyId===bid&&!x.out);assert(p,"You are not clocked in.");assert(+now>=+new Date(p.in),"Device time is before your clock-in.");p.out=now.toISOString();p.updatedAt=iso();return p}
+function savePunch(s,form){let [b,c]=checkCampaign(s,form.buddyId,form.campaignId);assert(validDate(form.date)&&validTime(form.start)&&(!form.end||validTime(form.end)),"Enter valid punch dates and times.");let a=at(form.date,form.start),z=form.end?at(form.date,form.end):null;if(z&&z<=a)z=new Date(+z+86400000);let old=find(s.punches,form.id);
+ assert(!s.punches.some(p=>p.id!==form.id&&p.buddyId===b.id&&+new Date(p.in)<(z?+z:Infinity)&&(p.out?+new Date(p.out):Infinity)>+a),"The punch overlaps another time record.");
+ const p={id:form.id||id(),buddyId:b.id,campaignId:c.id,date:form.date,in:a.toISOString(),out:z?.toISOString()||null,rate:old?.campaignId===c.id?old.rate:getRate(s,b,c),type:old?.campaignId===c.id?old.type:c.type,edited:true,source:"admin",updatedAt:iso()};upsert(s.punches,p);return p}
+function generateSlip(s,bid,start,end,cid="all"){assert(validDate(start)&&validDate(end)&&start<=end,"Choose a valid pay period.");const b=find(s.buddies,bid);assert(b,"Choose a Buddy.");if(cid!=="all")assert(b.campaigns.includes(cid),"Campaign not assigned.");const old=s.slips.find(x=>x.buddyId===bid&&x.start===start&&x.end===end&&x.campaignId===cid);assert(!old?.paid,"Paid payslips are locked. Mark unpaid first.");const p=payroll(s,bid,start,end,cid);const slip={id:old?.id||id(),buddyId:bid,campaignId:cid,start,end,dueDate:cid==="all"?null:dayAdd(end,find(s.campaigns,cid)?.delay||0),createdAt:iso(),hours:p.hours,basic:p.basic,earned:p.earned,adjust:p.adjust,net:p.net,rows:p.rows,adjustments:p.adjustments,paid:false,sent:old?.sent||false,updatedAt:iso()};upsert(s.slips,slip);return slip}
+const arrays=["campaigns","buddies","shifts","punches","requests","adjustments","slips","messages","metrics","events","audit","notes"];
+function validateState(s){assert(s&&s.schema===VERSION&&typeof s.workspaceId==="string"&&["admin","buddy"].includes(s.mode),"Unsupported backup version or file type.");for(const k of arrays){assert(Array.isArray(s[k]),"Invalid backup: "+k);assert(s[k].length<=100000,"Backup too large.");assert(s[k].every(r=>r&&typeof r.id==="string"),"Invalid record in "+k);assert(new Set(s[k].map(r=>r.id)).size===s[k].length,"Duplicate IDs in "+k)}
+ assert(s.owner&&typeof s.owner.name==="string"&&s.settings&&typeof s.settings==="object"&&s.qr&&typeof s.qr==="object","Invalid workspace settings.");assert(s.buddies.every(b=>typeof b.name==="string"&&Array.isArray(b.campaigns)&&Number.isFinite(b.limit)&&b.limit>=0&&b.limit<=24),"Invalid Buddy records.");
+ assert(s.campaigns.every(c=>typeof c.name==="string"&&Number.isFinite(c.rate)&&c.rate>=0&&["hourly","daily","shift"].includes(c.type)),"Invalid campaign records.");
+ assert(s.shifts.every(x=>validDate(x.date)&&validTime(x.start)&&validTime(x.end)&&["work","leave","off"].includes(x.kind)),"Invalid shifts.");
+ assert(s.punches.every(p=>validDate(p.date)&&validDateTime(p.in)&&(p.out===null||validDateTime(p.out)&&+new Date(p.out)>=+new Date(p.in))),"Invalid punch times.");
+ assert(s.adjustments.every(a=>validDate(a.date)&&Number.isFinite(a.amount)),"Invalid adjustments.");
+ assert(s.slips.every(a=>validDate(a.start)&&validDate(a.end)&&Number.isFinite(a.net)&&Array.isArray(a.rows)&&a.rows.every(r=>validDate(r.date)&&Number.isFinite(r.amount)&&Number.isFinite(r.hours))&&Array.isArray(a.adjustments)&&a.adjustments.every(r=>validDate(r.date)&&Number.isFinite(r.amount))),"Invalid payslips.");assert(s.messages.every(x=>typeof x.from==="string"&&typeof x.to==="string"&&typeof x.body==="string"&&validDateTime(x.at)),"Invalid messages.");assert(s.metrics.every(x=>validDate(x.date)&&Number.isFinite(x.value)),"Invalid metrics.");assert(s.requests.every(x=>validDate(x.date)&&typeof x.note==="string"&&["Pending","Approved","Declined","Withdrawn"].includes(x.status)),"Invalid requests.");assert(s.events.every(x=>validDate(x.date)&&typeof x.title==="string"),"Invalid events.");assert(s.audit.every(x=>validDateTime(x.at)&&typeof x.action==="string"),"Invalid audit log.");
+ if(s.mode==="buddy")assert(s.buddies.length===1&&s.buddies[0].id===s.selfId,"Invalid Buddy workspace.");
+ return s}
+function backup(s){return {format:"buddyhub-backup",version:VERSION,exportedAt:iso(),state:s}}
+function restore(p){assert(p?.format==="buddyhub-backup"&&p.version===VERSION,"This is not a BuddyHub backup file.");return validateState(p.state)}
+function buddyPacket(s,bid){
+ assert(s.mode==="admin","Only the admin workspace can create a Buddy package.");const b=find(s.buddies,bid);assert(b,"Buddy not found.");const target=empty(s.owner.name);target.workspaceId=s.workspaceId;target.mode="buddy";target.selfId=bid;target.buddies=[structuredClone(b)];target.campaigns=s.campaigns.filter(c=>b.campaigns.includes(c.id));target.contacts=s.buddies.filter(x=>x.active&&x.id!==bid).map(x=>({id:x.id,name:x.name}));target.seats=s.seatVisible?s.buddies.filter(x=>x.active&&x.seat).map(x=>({id:x.id,name:x.name,seat:x.seat})):[];for(const k of ["shifts","punches","requests","adjustments","metrics"])target[k]=s[k].filter(r=>r.buddyId===bid);target.slips=s.slips.filter(r=>r.buddyId===bid&&r.sent);target.messages=s.messages.filter(m=>m.to==="team"||m.from===bid||m.to===bid);target.qr=s.qr[bid]?{[bid]:s.qr[bid]}:{};target.updatedAt=iso();target.demo=s.demo;return {format:"buddyhub-buddy-package",version:VERSION,exportedAt:iso(),state:target}}
+function enterBuddy(p,old){assert(p?.format==="buddyhub-buddy-package"&&p.version===VERSION,"Choose a Buddy package from your admin.");const next=validateState(p.state);assert(next.mode==="buddy","Invalid Buddy package.");
+ if(old?.mode==="buddy"&&old.workspaceId===next.workspaceId&&old.selfId===next.selfId){for(const k of ["punches","requests","metrics","messages"]){for(const r of old[k]){let current=find(next[k],r.id);if(!current)next[k].push(r);else if(k==="punches"&&!current.edited&&!current.out&&r.out)upsert(next[k],r)}}next.notes=old.notes;next.events=old.events;next.settings=old.settings}
+ return next
+}
+function outgoing(s,bid){assert(s.mode==="buddy"||s.buddies.some(b=>b.id===bid),"Buddy not found.");const who=s.mode==="buddy"?s.selfId:bid;return {format:"buddyhub-buddy-submission",version:VERSION,workspaceId:s.workspaceId,buddyId:who,exportedAt:iso(),punches:s.punches.filter(r=>r.buddyId===who&&!r.edited),requests:s.requests.filter(r=>r.buddyId===who&&["Pending","Withdrawn"].includes(r.status)),metrics:s.metrics.filter(r=>r.buddyId===who),messages:s.messages.filter(m=>m.from===who)}}
+function mergeSubmission(s,p){
+ assert(s.mode==="admin"&&p?.format==="buddyhub-buddy-submission"&&p.version===VERSION&&p.workspaceId===s.workspaceId,"This submission is from a different workspace or has the wrong format.");const b=find(s.buddies,p.buddyId);assert(b?.active,"Buddy is not active in your workspace.");
+ const counts={punches:0,requests:0,metrics:0,messages:0,skipped:0};for(const key of ["punches","requests","metrics","messages"])assert(Array.isArray(p[key])&&p[key].length<=20000,"Invalid submission records.");
+ for(const r of p.punches){const c=find(s.campaigns,r.campaignId);if(!r||typeof r.id!=="string"||r.buddyId!==b.id||!c||!b.campaigns.includes(c.id)||!validDate(r.date)||!validDateTime(r.in)||(r.out!==null&&(!validDateTime(r.out)||+new Date(r.out)<+new Date(r.in)))){counts.skipped++;continue}let old=find(s.punches,r.id);if(old&&(old.buddyId!==b.id||old.edited||old.out||old.in!==r.in||old.campaignId!==r.campaignId||old.date!==r.date)){counts.skipped++;continue}if(old&&!r.out)continue;let newp={id:r.id,buddyId:b.id,campaignId:c.id,date:r.date,in:r.in,out:r.out,rate:old?.rate??getRate(s,b,c),type:old?.type??c.type,source:"imported",updatedAt:iso()};upsert(s.punches,newp);counts.punches++}
+ for(const r of p.requests){if(!r||typeof r.id!=="string"||r.buddyId!==b.id||!b.campaigns.includes(r.campaignId)||!validDate(r.date)||!["Pending","Withdrawn"].includes(r.status)||!["Fix punch","Different hours","Add shift","Day off","Time off"].includes(r.type)||typeof r.note!=="string"){counts.skipped++;continue}if(["Fix punch","Different hours","Add shift"].includes(r.type)&&(!validTime(r.start)||!validTime(r.end))){counts.skipped++;continue}let old=find(s.requests,r.id);if(old&&(old.buddyId!==b.id||old.status!=="Pending"||r.status!=="Withdrawn"))continue;upsert(s.requests,{id:r.id,buddyId:b.id,campaignId:r.campaignId,date:r.date,type:r.type,start:r.start,end:r.end,note:r.note.slice(0,2000),status:r.status,updatedAt:iso()});counts.requests++}
+ for(const r of p.metrics){if(!r||typeof r.id!=="string"||r.buddyId!==b.id||!validDate(r.date)||!b.campaigns.includes(r.campaignId)||!Number.isFinite(r.value)||r.value<0){counts.skipped++;continue}let old=find(s.metrics,r.id);if(old&&old.buddyId!==b.id)continue;upsert(s.metrics,{id:r.id,buddyId:b.id,campaignId:r.campaignId,date:r.date,name:String(r.name||"Metric").slice(0,80),value:r.value,updatedAt:iso()});counts.metrics++}
+ for(const r of p.messages){if(!r||typeof r.id!=="string"||r.from!==b.id||!["team","admin",...s.buddies.map(x=>x.id)].includes(r.to)||!validDateTime(r.at)||typeof r.body!=="string"||find(s.messages,r.id))continue;s.messages.push({id:r.id,from:b.id,to:r.to,body:r.body.slice(0,5000),at:r.at,badge:r.badge?String(r.badge).slice(0,60):undefined});counts.messages++}
+ addAudit(s,s.owner.name,"Import Buddy submission",b.name+" · "+JSON.stringify(counts));return counts
+}
+const api={VERSION,STORAGE_KEY,PREVIOUS_KEY,TZ,id,iso,dateKey,timeKey,at,dayAdd,fmtDate,shortDate,fmtTime,weekday,money,round,initials,hour,validDate,validTime,validDateTime,assert,rangeFor,shiftSpan,overlapMinutes,empty,seed,find,upsert,getRate,payRows,payroll,addAudit,currentStatus,checkCampaign,clockIn,clockOut,savePunch,generateSlip,validateState,backup,restore,buddyPacket,enterBuddy,outgoing,mergeSubmission};
+global.BuddyCore=api;if(typeof module!=="undefined"&&module.exports)module.exports=api;
+})(typeof globalThis!=="undefined"?globalThis:window);
