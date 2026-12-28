@@ -4,13 +4,14 @@ const C=window.BuddyCore,baseKey="buddyhub-hybrid-v2:"+new URL("./",location.hre
 const get=k=>{try{return JSON.parse(localStorage.getItem(baseKey+":"+k)||"null")}catch{return null}};
 const put=(k,v)=>{if(v===null)localStorage.removeItem(baseKey+":"+k);else localStorage.setItem(baseKey+":"+k,JSON.stringify(v))};
 function validateURL(v){const u=new URL(String(v).trim());if(u.protocol!=="https:"&&!(u.protocol==="http:"&&["localhost","127.0.0.1"].includes(u.hostname)))throw Error("Use your HTTPS Cloudflare Worker address.");if(u.username||u.password||u.search||u.hash||u.pathname!=="/")throw Error("Enter the Worker address only, without a path.");return u.origin}
-let url=get("url")||"",session=get("session"),query=new URL(location.href).searchParams.get("backend");
-if(query){try{const v=validateURL(query);if(v!==url&&!session){url=v;put("url",v)}}catch{}}
+const url="https://buddyhub-api.rv-work-claude.workers.dev";
+let session=get("url")===url?get("session"):null;
+if(get("url")!==url){put("session",null);put("url",url)}
 function key(user=session?.user){return "records:"+url+":"+user?.id}
 function data(){return session?.user?get(key())||{state:null,queue:[],rev:-1}: {state:null,queue:[],rev:-1}}
 function store(v){put(key(),v)}
 function saveSession(v){session=v;put("session",v)}
-function setURL(v){let x=validateURL(v);if(session&&x!==url)throw Error("Sign out before switching servers.");url=x;put("url",x);return url}
+function setURL(v){if(validateURL(v)!==url)throw Error("This app uses the configured BuddyHub server.");return url}
 async function api(path,body,authenticated=true){if(!url)throw Error("Connect to your Worker first.");const headers={"Accept":"application/json"};if(body!==undefined)headers["Content-Type"]="application/json";if(authenticated&&session?.token)headers.Authorization="Bearer "+session.token;const abort=new AbortController(),timer=setTimeout(()=>abort.abort(),20000);let res;try {res=await fetch(url+path,{method:body===undefined?"GET":"POST",headers,body:body===undefined?undefined:JSON.stringify(body),cache:"no-store",credentials:"omit",signal:abort.signal})}catch{throw Object.assign(Error("Cannot reach BuddyHub server. Check your connection and Worker URL."),{offline:true})}finally{clearTimeout(timer)}
  let json;try{json=await res.json()}catch{throw Error("The Worker did not return BuddyHub data. Check deployment.")};if(!res.ok)throw Object.assign(Error(json.error||"Server request failed."),{status:res.status});return json
 }

@@ -226,8 +226,44 @@ async function vapid(e){
  const k=await crypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},true,['sign','verify']);const privateKey=await crypto.subtle.exportKey('jwk',k.privateKey),publicKey=b64(await crypto.subtle.exportKey('raw',k.publicKey));
  await run(e,"INSERT OR IGNORE INTO config VALUES('vapid',?)",JSON.stringify({privateKey,publicKey}));return JSON.parse((await one(e,"SELECT value FROM config WHERE key='vapid'")).value);
 }
+// Native FCM uses the existing subscription and delivery tables, with a distinct endpoint namespace.
+// Service account JSON must live only in the Cloudflare FCM_SERVICE_ACCOUNT Secret.
+const FCM_PROJECT='buddyhub-53c63';
+const nativeEndpoint=id=>typeof id==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(id)?'fcm:'+id.toLowerCase():null;
+function fcmCredentials(e){
+ let c;try{c=JSON.parse(e.FCM_SERVICE_ACCOUNT||'{}')}catch{}
+ requireThat(c?.project_id===FCM_PROJECT&&typeof c.client_email==='string'&&typeof c.private_key==='string'&&c.private_key.includes('BEGIN PRIVATE KEY'),'Native notifications are not configured on the BuddyHub server. Ask your administrator.',503);
+ return c;
+}
+let fcmAccess=null;
+async function fcmOAuth(e){
+ const c=fcmCredentials(e);if(fcmAccess?.email===c.client_email&&fcmAccess.until>now()+120000)return fcmAccess.token;
+ const raw=Uint8Array.from(atob(c.private_key.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\s/g,'')),x=>x.charCodeAt(0));
+ const key=await crypto.subtle.importKey('pkcs8',raw,{name:'RSASSA-PKCS1-v1_5',hash:'SHA-256'},false,['sign']);
+ const t=Math.floor(now()/1000);
+ const assertion=b64(enc(JSON.stringify({alg:'RS256',typ:'JWT'})))+'.'+b64(enc(JSON.stringify({iss:c.client_email,scope:'https://www.googleapis.com/auth/firebase.messaging',aud:'https://oauth2.googleapis.com/token',iat:t,exp:t+3600})));
+ const jwt=assertion+'.'+b64(await crypto.subtle.sign('RSASSA-PKCS1-v1_5',key,enc(assertion)));
+ const res=await fetch('https://oauth2.googleapis.com/token',{method:'POST',redirect:'error',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'urn:ietf:params:oauth:grant-type:jwt-bearer',assertion:jwt}).toString()});
+ const j=await res.json();requireThat(res.ok&&typeof j.access_token==='string','Firebase server authorization failed. Verify the Cloudflare secret and Firebase service account permissions.',502);
+ fcmAccess={email:c.client_email,token:j.access_token,until:now()+Math.min(Number(j.expires_in)||3600,3600)*1000};return j.access_token;
+}
+async function sendFcm(e,sub,payload,expiry=now()+120000){
+ // Session binding stops native delivery after logout, password reset or expiration.
+ if(!sub.sessionHash||sub.expires<=now()||!await one(e,'SELECT token_hash FROM sessions WHERE token_hash=? AND account_id=? AND expires>?',sub.sessionHash,sub.account,now()))return new Response(null,{status:410});
+ const ttl=Math.max(0,Math.min(120,Math.floor((expiry-now())/1000)));if(!ttl)return new Response(null,{status:204});
+ const data={title:String(payload.title||'BuddyHub').slice(0,100),body:String(payload.body||'Open BuddyHub to view your update.').slice(0,200),tag:String(payload.tag||'buddyhub').slice(0,180),page:String(payload.page||'Today'),lease:sub.lease,expiresAt:String(Math.min(expiry,now()+ttl*1000))};
+ const access=await fcmOAuth(e);
+ const r=await fetch('https://fcm.googleapis.com/v1/projects/'+FCM_PROJECT+'/messages:send',{method:'POST',redirect:'error',headers:{Authorization:'Bearer '+access,'Content-Type':'application/json'},body:JSON.stringify({message:{token:sub.token,data,android:{priority:'HIGH',ttl:ttl+'s'}}})});
+ if(r.ok)return r;
+ const err=await r.json().catch(()=>({}));
+ // Only remove a device for explicitly unregistered tokens; other errors may be misconfiguration.
+ if(err?.error?.details?.some(d=>d.errorCode==='UNREGISTERED'))return new Response(null,{status:410});
+ if(r.status===401)fcmAccess=null;
+ return new Response(null,{status:r.status===404?502:r.status});
+}
 function validEndpoint(raw){try{const u=new URL(raw);return u.protocol==='https:'&&!u.username&&!u.password&&!u.port&&['fcm.googleapis.com','android.googleapis.com','updates.push.services.mozilla.com','web.push.apple.com'].includes(u.hostname)}catch{return false}}
-async function push(e,subscription,payload){
+async function push(e,subscription,payload,expiry){
+ if(subscription.transport==='fcm')return sendFcm(e,subscription,payload,expiry);
  const endpoint=subscription.endpoint;requireThat(validEndpoint(endpoint),'Unsupported push provider.');const va=await vapid(e),u=new URL(endpoint);
  const signing=await crypto.subtle.importKey('jwk',va.privateKey,{name:'ECDSA',namedCurve:'P-256'},false,['sign']);
  const jwt=b64(enc(JSON.stringify({typ:'JWT',alg:'ES256'})))+'.'+b64(enc(JSON.stringify({aud:u.origin,exp:Math.floor(now()/1000)+3600,sub:e.PUSH_CONTACT||'mailto:buddyhub@example.invalid'})));
@@ -254,6 +290,7 @@ function reminderCandidates(s,t=now()){
 }
 async function dueNotifications(e){
  let t=now(),w=await workspace(e),s=w.state,active=s.buddies.filter(b=>b.active).map(b=>b.id),subs=await all(e,'SELECT s.* FROM subscriptions s JOIN accounts a ON a.id=s.account_id WHERE a.enabled=1 AND a.force_change=0');
+ subs=subs.filter(x=>{try{const sub=JSON.parse(x.subscription);return sub.transport!=='fcm'||sub.expires>t}catch{return false}});
  const candidates=reminderCandidates(s,t);
  // New chat messages and released payslips. No confidential payroll values in lock-screen text.
  for(const m of s.messages){let at=Date.parse(m.at);if(at<t-10*60000||at>t+120000)continue;let recipients=m.to==='team'?['admin',...active].filter(x=>x!==m.from):[m.to];for(const account of recipients)candidates.push({account,key:'msg:'+m.id,due:at,expiry:at+10*60000,payload:{title:m.slipId?'New payslip':'New BuddyHub message',body:m.slipId?'Your payslip is available. Sign in to view it.':'Open BuddyHub to read your message.',tag:'message:'+m.id,page:m.slipId?'My pay':'Messages'}})}
@@ -269,17 +306,18 @@ async function dueNotifications(e){
   const sub=subs.find(x=>x.endpoint===row.endpoint&&x.account_id===row.account_id);if(!sub){await run(e,"UPDATE deliveries SET status='cancelled' WHERE id=?",row.id);continue}
   // Claim first to prevent parallel cron events delivering duplicates; retry transient errors.
   if(!changed(await run(e,"UPDATE deliveries SET status='sending',attempts=attempts+1 WHERE id=? AND status='pending'",row.id)))continue;
-  try{const r=await push(e,JSON.parse(sub.subscription),JSON.parse(row.payload));if(r.ok)await run(e,"UPDATE deliveries SET status='sent' WHERE id=?",row.id);else if([404,410].includes(r.status)){await run(e,'DELETE FROM subscriptions WHERE endpoint=?',row.endpoint);await run(e,"UPDATE deliveries SET status='expired' WHERE id=?",row.id)}else await run(e,"UPDATE deliveries SET status=?,due=? WHERE id=?",row.attempts>=2?'failed':'pending',t+60000,row.id)}
+  try{const r=await push(e,JSON.parse(sub.subscription),JSON.parse(row.payload),row.expiry);if(r.ok)await run(e,"UPDATE deliveries SET status='sent' WHERE id=?",row.id);else if([404,410].includes(r.status)){await run(e,'DELETE FROM subscriptions WHERE endpoint=? AND account_id=? AND subscription=?',row.endpoint,row.account_id,sub.subscription);await run(e,"UPDATE deliveries SET status='expired' WHERE id=?",row.id)}else await run(e,"UPDATE deliveries SET status=?,due=? WHERE id=?",row.attempts>=2?'failed':'pending',t+60000,row.id)}
   catch{await run(e,"UPDATE deliveries SET status=?,due=? WHERE id=?",row.attempts>=2?'failed':'pending',t+60000,row.id)}
  }
  // Recover interrupted claims; prevent unlimited table growth.
  await run(e,"UPDATE deliveries SET status='pending',due=? WHERE status='sending' AND due<? AND expiry>? AND attempts<3",t,t-120000,t);
  await run(e,'DELETE FROM deliveries WHERE expiry<?',t-86400000);
+ await run(e,"DELETE FROM subscriptions WHERE endpoint LIKE 'fcm:%' AND json_valid(subscription) AND CAST(json_extract(subscription,'$.expires') AS INTEGER)<=?",t);
  await run(e,'DELETE FROM sessions WHERE expires<?',t);await run(e,'DELETE FROM throttle WHERE bucket<?',Math.floor(t/900000)-2);
 }
 async function route(req,e,ctx){
  const path=new URL(req.url).pathname.replace(/\/+$/,'')||'/', method=req.method;
- if(path==='/'||path==='/health'){requireThat(e.DB,'Bind a D1 database named DB.',503);const exists=await one(e,"SELECT id FROM accounts WHERE role='admin'");return {service:'BuddyHub Hybrid',initialized:!!exists,version:2}}
+ if(path==='/'||path==='/health'){requireThat(e.DB,'Bind a D1 database named DB.',503);const exists=await one(e,"SELECT id FROM accounts WHERE role='admin'");return {service:'BuddyHub Hybrid',initialized:!!exists,version:2,nativePush:!!e.FCM_SERVICE_ACCOUNT}}
  if(path==='/setup'&&method==='POST'){
   requireThat(typeof e.SETUP_SECRET==='string'&&e.SETUP_SECRET.length>=24,'Set a private SETUP_SECRET in Cloudflare first.',503);
   const x=await body(req);requireThat(eq(await sha(String(x.secret||'')),await sha(e.SETUP_SECRET)),'Incorrect setup key.',403);requireThat(!await one(e,"SELECT id FROM accounts WHERE role='admin'"),'Admin already configured. Sign in instead.',409);
@@ -317,6 +355,16 @@ async function route(req,e,ctx){
   }
   const u=cleanName(x.username),p=await credentials(e,x.salt,x.proof);let exists=await one(e,'SELECT id FROM accounts WHERE username=?',u);requireThat(!exists||exists.id===x.id,'Username already used.',409);
   await e.DB.batch([db(e,"INSERT INTO accounts(id,username,role,salt,hash,force_change,enabled) VALUES(?,?,'buddy',?,?,1,1) ON CONFLICT(id) DO UPDATE SET username=excluded.username,salt=excluded.salt,hash=excluded.hash,force_change=1,enabled=1",x.id,u,p.salt,p.hash),db(e,'DELETE FROM sessions WHERE account_id=?',x.id),db(e,'DELETE FROM subscriptions WHERE account_id=?',x.id)]);return {ok:true}
+ }
+ if(path==='/push/native/subscribe'&&method==='POST'){
+  fcmCredentials(e);
+  const x=await body(req),endpoint=nativeEndpoint(x.device);
+  requireThat(endpoint&&typeof x.token==='string'&&/^[A-Za-z0-9_.:\-]{30,4096}$/.test(x.token)&&typeof x.lease==='string'&&/^[A-Za-z0-9_-]{20,80}$/.test(x.lease),'Invalid Android notification registration.');
+  await throttle(e,'fcm-subscribe:'+a.id,30);
+  const sub={transport:'fcm',token:x.token,lease:x.lease,account:a.id,expires:a.expires,sessionHash:await sha(a.token)};
+  // Stable installation id updates a rotated token rather than leaving duplicate subscriptions.
+  await run(e,'INSERT INTO subscriptions VALUES(?,?,?,?) ON CONFLICT(endpoint) DO UPDATE SET account_id=excluded.account_id,subscription=excluded.subscription,created=excluded.created',endpoint,a.id,JSON.stringify(sub),now());
+  return {ok:true,endpoint,expires:a.expires};
  }
  if(path==='/push/status'&&method==='POST'){const x=await body(req);return {enabled:!!await one(e,'SELECT endpoint FROM subscriptions WHERE account_id=? AND endpoint=?',a.id,x.endpoint||'')}}
  if(path==='/push/key'&&method==='GET')return {publicKey:(await vapid(e)).publicKey};

@@ -1,0 +1,9 @@
+<resources>
+ <style name="BuddyTheme" parent="android:style/Theme.Material.Light.NoActionBar">
+  <item name="android:windowBackground">#F4F6FB</item>
+  <item name="android:colorAccent">#6355D3</item>
+  <item name="android:statusBarColor">#F4F6FB</item>
+  <item name="android:navigationBarColor">#F4F6FB</item>
+  <item name="android:windowLightStatusBar">true</item>
+ </style>
+</resources>
