@@ -1,0 +1,6 @@
+BuddyHub mobile update
+Upload only the contents of this ZIP to the existing repository, preserving directories. Existing worker, database, and workflow are unchanged.
+Backend is fixed to your supplied HTTPS URL. Existing sessions for that URL are retained; other server sessions are cleared, not transferred.
+Native icon is a vector resource using the existing BuddyHub b. brand. Mobile CSS is improved but has not been device-tested.
+Native push is NOT implemented in this update. Existing browser Web Push remains intact. Use Android Chrome/PWA for existing Web Push if configured. Native FCM needs Firebase project, google-services.json, secure server credentials and authenticated token registration and delivery.
+Run the existing Build BuddyHub APK workflow after committing. Debug builds may use different signing keys; back up/sync before uninstalling an old app.
