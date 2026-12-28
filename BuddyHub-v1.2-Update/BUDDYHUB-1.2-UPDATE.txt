@@ -1,0 +1,91 @@
+BUDDYHUB 1.2 — Android and mobile website update
+================================================
+Based on the repository archive you supplied and your earlier mobile update.
+Package ID: com.buddyhub.wfh | versionCode 3 | versionName 1.2
+Firebase project: buddyhub-53c63
+Backend: https://buddyhub-api.rv-work-claude.workers.dev
+
+BEFORE UPDATING
+- Back up/export records and sync pending attendance entries on every device.
+- Keep your existing GitHub repository and Cloudflare D1 database. Do NOT run
+  database setup or delete accounts/data. Save the previous Worker source/version.
+- If you edited these source files after the uploaded archive, review/merge those
+  changes before overwriting. The package is not a full repository replacement.
+
+A. UPDATE THE EXISTING GITHUB REPOSITORY
+1. Extract the update ZIP. Open https://github.com/rvworkclaude-sudo/wfh-buddies
+2. Add file > Upload files. Drag the extracted files AND the entire android/
+   folder into the upload area from Finder (do not open and flatten that folder).
+3. Verify both android/build.gradle and android/app/build.gradle appear, plus
+   android/app/google-services.json and android/app/src/main/... files.
+   Root website files app.js, cloud.js, index.html, styles.css, sw.js and icons
+   are updated. 02_worker_code.js is the backend source; uploading it to GitHub
+   does NOT deploy it to Cloudflare. Keep all other existing repository files.
+4. Commit changes. Wait for GitHub Pages deployment. Keep the existing working
+   .github/workflows/build.yml (it is intentionally not in this update ZIP).
+
+B. ENABLE NATIVE FCM BACKEND
+1. Firebase project settings > Cloud Messaging: FCM API V1 must be enabled.
+2. Firebase project settings > Service accounts: generate a private key for a
+   service account with Firebase Cloud Messaging API Admin permission (or
+   equivalent send permission). Save it privately temporarily.
+3. Open Cloudflare dashboard > Workers & Pages > your buddyhub-api Worker >
+   Settings > Variables and Secrets > Add. Choose type Secret.
+   Name: FCM_SERVICE_ACCOUNT
+   Value: the entire contents of the PRIVATE service-account JSON from step 2.
+   Do not paste the public android/app/google-services.json here.
+   Save/deploy. Never commit the private JSON to GitHub, chat, or the APK.
+   Preserve DB binding, AUTH_PEPPER, SETUP_SECRET, APP_ORIGIN and other settings.
+4. In the same Worker, Edit code. Replace the Worker script with the supplied
+   02_worker_code.js (entire file), then Deploy. This extends the existing
+   subscriptions/deliveries tables; no D1 migration is needed.
+5. Settings > Triggers > Cron Triggers: ensure a once-per-minute trigger:
+       * * * * *
+   Keep an existing trigger if it already runs once a minute.
+6. Open https://buddyhub-api.rv-work-claude.workers.dev/health
+   Verify service and initialized state still appear and nativePush is true.
+   This only confirms the secret exists; a test send checks Firebase authorization.
+7. Verify existing website login and an existing record before proceeding.
+   If any backend issue occurs, roll back to the prior working Worker version.
+
+C. BUILD THE APK
+1. https://github.com/rvworkclaude-sudo/wfh-buddies/actions
+2. Build BuddyHub APK > Run workflow > main > Run workflow.
+3. After success, open the run > Summary > Artifacts > BuddyHub-APK.
+4. Extract BuddyHub.apk and install it on a test Android phone.
+   GitHub debug builds may be signed with a different key from the prior APK.
+   If Android rejects an in-place update, SYNC AND BACK UP FIRST before
+   uninstalling the prior app. Uninstalling may delete unsynced local records.
+   A persistent private release signing key is recommended for distribution.
+
+D. TEST NATIVE NOTIFICATIONS
+1. Sign in with username and password only. Settings > Notifications >
+   Enable notifications. When Android asks, tap Allow.
+2. Tap Send test. Test once in foreground and once after going Home.
+3. Create a test Buddy shift starting 7–10 minutes from now and check the
+   reminder at roughly 5 minutes before start. Remember the schedule uses PHT.
+4. Check message alerts, clock-in/clock-out reminders, and a tap on a notification.
+5. Test logout and sign in as a different account; enable notifications again.
+   Native alerts are bound to the active signed-in session and expire with it.
+   A rotated Firebase token is updated on foreground/reopening, not while closed.
+6. The phone needs Google Play services, connectivity, OS notification permission,
+   and background delivery enabled. Force-stop, OS battery restrictions,
+   expired sessions or delayed cron can suppress/delay notices.
+   Native notifications are data messages; Firebase Console's generic
+   notification composer is NOT the supported test for this app's gated alerts.
+
+E. PHONE LAYOUT CHECKLIST
+Test 320/360/390/430 dp portrait and landscape, display/font-size settings,
+login with keyboard open, settings, admin/buddy nav drawer, long names,
+timesheets/payroll horizontal scroll, calendar and modal actions. Check that
+bottom navigation does not cover buttons and clock-in/out remains accessible.
+
+VERIFICATION AND LIMITATIONS
+- JavaScript syntax passed; XML resources parsed; ZIP integrity checked.
+- Mocked Worker tests passed: native registration, signed OAuth JWT and FCM
+  data payload, OAuth cache, invalid token handling, revoked session suppression.
+- Login initialization and fixed backend verified in a DOM-stub test.
+- Android SDK/Gradle and a functional local browser were unavailable in this
+  environment. APK compilation, rendered layout and actual Firebase delivery
+  have NOT been verified; use the above tests before distributing.
+- No live GitHub, Worker or database changes were made by this package creation.

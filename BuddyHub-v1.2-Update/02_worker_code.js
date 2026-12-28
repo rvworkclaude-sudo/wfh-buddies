@@ -1,0 +1,390 @@
+/* WFH Buddies – BuddyHub Offline. No libraries or remote services. */
+(function(global){
+"use strict";
+const VERSION=1, STORAGE_KEY="buddyhub-offline-v1:"+((global.location&&new URL("./",global.location.href).pathname)||"/"), PREVIOUS_KEY=STORAGE_KEY+"-previous", TZ="Asia/Manila";
+const id=()=>global.crypto?.randomUUID?.()||Date.now().toString(36)+"-"+Math.random().toString(36).slice(2);
+const iso=()=>new Date().toISOString();
+const dateFmt=new Intl.DateTimeFormat("en-CA",{timeZone:TZ,year:"numeric",month:"2-digit",day:"2-digit"});
+const dateKey=(d=new Date())=>dateFmt.format(new Date(d));
+const timeKey=d=>new Intl.DateTimeFormat("en-GB",{timeZone:TZ,hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).format(new Date(d));
+const at=(d,t)=>new Date(d+"T"+t+":00+08:00");
+const dayAdd=(d,n)=>{let x=at(d,"12:00");x.setUTCDate(x.getUTCDate()+n);return dateKey(x)};
+const fmtDate=d=>new Intl.DateTimeFormat("en-PH",{timeZone:TZ,month:"short",day:"numeric",year:"numeric"}).format(d?.length===10?at(d,"12:00"):new Date(d));
+const shortDate=d=>new Intl.DateTimeFormat("en-PH",{timeZone:TZ,month:"short",day:"numeric"}).format(at(d,"12:00"));
+const clockFmt=new Intl.DateTimeFormat("en-PH",{timeZone:TZ,hour:"numeric",minute:"2-digit",hour12:true});
+const fmtTime=d=>d?clockFmt.format(new Date(d)):"—";
+const weekday=d=>new Intl.DateTimeFormat("en-PH",{timeZone:TZ,weekday:"short"}).format(at(d,"12:00"));
+const money=n=>new Intl.NumberFormat("en-PH",{style:"currency",currency:"PHP"}).format(Number(n)||0);
+const round=n=>Math.round((Number(n)+Number.EPSILON)*100)/100;
+const initials=n=>String(n||"Buddy").trim().split(/\s+/).slice(0,2).map(x=>x[0]?.toUpperCase()).join("");
+const hour=n=>(Number(n)||0).toFixed(2)+"h";
+const validDate=d=>typeof d==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(+at(d,"00:00"))&&dateKey(at(d,"12:00"))===d;
+const validTime=t=>typeof t==="string"&&/^([01]\d|2[0-3]):[0-5]\d$/.test(t);
+const validDateTime=t=>typeof t==="string"&&Number.isFinite(+new Date(t));
+const assert=(v,m)=>{if(!v)throw Error(m)};
+function rangeFor(d,cutoff="semi-monthly"){
+ const [y,m,day]=d.split("-").map(Number),prefix=d.slice(0,7),last=new Date(Date.UTC(y,m,0)).getUTCDate();
+ if(cutoff==="monthly")return [prefix+"-01",prefix+"-"+last];
+ if(cutoff==="weekly"){let wd=at(d,"12:00").getUTCDay();let s=dayAdd(d,-((wd+6)%7));return [s,dayAdd(s,6)]}
+ if(cutoff==="biweekly"){const anchor="2026-01-05",days=Math.floor((+at(d,"00:00")-+at(anchor,"00:00"))/86400000);const start=dayAdd(anchor,Math.floor(days/14)*14);return [start,dayAdd(start,13)]}
+ return day<=15?[prefix+"-01",prefix+"-15"]:[prefix+"-16",prefix+"-"+last]
+}
+function shiftSpan(s){let a=at(s.date,s.start),b=at(s.date,s.end);if(b<=a)b=new Date(+b+86400000);return [+a,+b]}
+function overlapMinutes(a,b,intervals){let parts=intervals.map(([x,y])=>[Math.max(a,x),Math.min(b,y)]).filter(([x,y])=>y>x).sort((p,q)=>p[0]-q[0]);let sum=0,end=-Infinity;for(const [x,y] of parts){sum+=Math.max(0,y-Math.max(x,end));end=Math.max(y,end)}return sum/60000}
+function empty(name="Administrator"){return {schema:VERSION,workspaceId:id(),mode:"admin",selfId:null,owner:{name},campaigns:[],buddies:[],shifts:[],punches:[],requests:[],adjustments:[],slips:[],messages:[],metrics:[],events:[],audit:[],notes:[],seatVisible:false,qr:{},demo:false,settings:{theme:"Light",dailyLimit:8},updatedAt:iso()}}
+function seed(){
+ const s=empty(),d=dateKey();s.demo=true;
+ s.campaigns=[{id:"c1",name:"Customer Care",color:"#6958d7",rate:180,type:"hourly",cutoff:"semi-monthly",delay:0,goal:45,metric:"Tickets resolved",goalType:"day"},{id:"c2",name:"Growth & Outreach",color:"#168f81",rate:220,type:"hourly",cutoff:"weekly",delay:0,goal:30,metric:"Qualified leads",goalType:"day"},{id:"c3",name:"Back Office",color:"#e79a41",rate:150,type:"hourly",cutoff:"monthly",delay:0,goal:25,metric:"Records processed",goalType:"day"}];
+ s.buddies=["Alex Santos","Mika Reyes","Jamie Cruz","Paolo Lim","Sam Rivera","Toni Garcia"].map((name,i)=>({id:"b"+i,name,email:"",role:"buddy",active:true,campaigns:i===0?["c1","c2"]:[s.campaigns[i%3].id],rates:{},limit:8,seat:"A"+(i+1),color:i,createdAt:iso()}));
+ for(let i=0;i<s.buddies.length;i++){const b=s.buddies[i];for(let j=-18;j<8;j++){const day=dayAdd(d,j);if([0,6].includes(at(day,"12:00").getUTCDay()))continue;const c=s.campaigns.find(c=>c.id===b.campaigns[0]);const a=i===0?"09:00":"09:00",z=i===0?"13:00":"17:00";s.shifts.push({id:"s"+i+"_"+j,buddyId:b.id,campaignId:c.id,date:day,start:a,end:z,kind:"work"});if(j<0){let start=at(day,i===1&&j%3===0?"09:18":a),end=at(day,z);s.punches.push({id:"p"+i+"_"+j,buddyId:b.id,campaignId:c.id,date:day,in:start.toISOString(),out:end.toISOString(),rate:c.rate,type:c.type,source:"demo",updatedAt:iso()})}if(i===0){let c2=s.campaigns[1];s.shifts.push({id:"sx_"+j,buddyId:b.id,campaignId:c2.id,date:day,start:"13:00",end:"17:00",kind:"work"});if(j<0)s.punches.push({id:"px_"+j,buddyId:b.id,campaignId:c2.id,date:day,in:at(day,"13:00").toISOString(),out:at(day,"17:00").toISOString(),rate:c2.rate,type:c2.type,source:"demo",updatedAt:iso()})}}}
+ s.requests=[{id:"r1",buddyId:"b1",campaignId:"c2",date:dayAdd(d,-1),type:"Fix punch",start:"09:00",end:"17:00",note:"Forgot to record my clock-out.",status:"Pending",updatedAt:iso()},{id:"r2",buddyId:"b3",campaignId:"c1",date:dayAdd(d,2),type:"Time off",start:"09:00",end:"17:00",note:"Personal appointment",status:"Pending",updatedAt:iso()}];
+ s.adjustments=[{id:"a1",buddyId:"b0",campaignId:"c1",date:d,amount:500,reason:"Excellent customer feedback"}];
+ s.messages=[{id:"m1",from:"admin",to:"team",body:"Welcome to BuddyHub! Have a great shift, team.",at:iso()},{id:"m2",from:"b0",to:"team",body:"Good morning, Buddies!",at:iso()}];
+ return s
+}
+const find=(a,x)=>a.find(r=>r.id===x);
+const upsert=(a,x)=>{let i=a.findIndex(r=>r.id===x.id);if(i<0)a.push(x);else a[i]=x};
+function getRate(s,b,c){return b.rates?.[c.id]??c.rate}
+function payRows(s,bid,start,end,cid){
+ const b=find(s.buddies,bid);if(!b)return [];
+ const punches=s.punches.filter(p=>p.buddyId===bid&&p.date>=start&&p.date<=end).sort((a,b)=>a.in.localeCompare(b.in));let used={},daily=new Set(),occupied={};let result=[];
+ for(const p of punches){const c=find(s.campaigns,p.campaignId),a=+new Date(p.in),z=p.out?+new Date(p.out):a,actual=p.out?Math.max(0,(z-a)/60000):0;
+ const shifts=s.shifts.filter(x=>x.buddyId===bid&&x.campaignId===p.campaignId&&x.date===p.date&&x.kind==="work");
+ const intervals=shifts.length?shifts.map(shiftSpan):[[a,z]];const worked=overlapMinutes(a,z,intervals);
+ const prior=occupied[p.date]||[];const overlap=overlapMinutes(a,z,prior);occupied[p.date]=[...prior,[a,z]];
+ const cap=Math.max(0,(Number(b.limit??8)*60)-(used[p.date]||0));const minutes=Math.min(cap,Math.max(0,worked-overlap));used[p.date]=(used[p.date]||0)+minutes;
+ const rate=Number(p.rate??(c?getRate(s,b,c):0))||0,type=p.type??c?.type??"hourly",key=p.date+":"+p.campaignId;
+ let amount=type==="hourly"?rate*minutes/60:minutes>0&&(type==="shift"||!daily.has(key))?rate:0;if(minutes>0)daily.add(key);
+ let late=shifts.length?Math.max(0,Math.floor((a-Math.min(...intervals.map(x=>x[0])))/60000)):0;
+ let flag=!p.out?"Missing clock-out":overlap>0?"Overlap":late>5?"Late":!shifts.length?"Unscheduled":worked<actual-.01?"Outside shift":p.edited?"Edited":"Complete";
+ result.push({...p,buddy:b.name,campaign:c?.name||"Unknown campaign",hours:minutes/60,minutes,actual:actual/60,rate,type,amount:round(amount),late,flag})
+ }
+ return cid&&cid!=="all"?result.filter(r=>r.campaignId===cid):result
+}
+function payroll(s,bid,start,end,cid){
+ const b=find(s.buddies,bid);if(!b)return {rows:[],adjustments:[],hours:0,basic:0,earned:0,net:0,future:0,adjust:0,deduction:0};
+ const rows=payRows(s,bid,start,end,cid);const adjustments=s.adjustments.filter(a=>a.buddyId===bid&&a.date>=start&&a.date<=end&&(!cid||cid==="all"||a.campaignId===cid));let basic=0,future=0,used={},daily=new Set();
+ for(const sh of s.shifts.filter(x=>x.buddyId===bid&&x.kind==="work"&&x.date>=start&&x.date<=end).sort((a,b)=>a.date.localeCompare(b.date)||a.start.localeCompare(b.start))){let c=find(s.campaigns,sh.campaignId);if(!c)continue;let [a,z]=shiftSpan(sh),min=Math.min((z-a)/60000,Math.max(0,b.limit*60-(used[sh.date]||0)));used[sh.date]=(used[sh.date]||0)+min;let key=sh.date+sh.campaignId,rate=getRate(s,b,c),amount=c.type==="hourly"?min*rate/60:min>0&&(c.type==="shift"||!daily.has(key))?rate:0;daily.add(key);if(!cid||cid==="all"||sh.campaignId===cid){basic+=amount;if(sh.date>dateKey())future+=amount}}
+ const earned=round(rows.reduce((a,r)=>a+r.amount,0)),adjust=round(adjustments.reduce((a,r)=>a+r.amount,0));return {rows,adjustments,hours:rows.reduce((a,r)=>a+r.hours,0),basic:round(basic),future:round(future),earned,adjust,net:round(earned+adjust),deduction:round(Math.max(0,basic-future-earned))}
+}
+function addAudit(s,actor,action,detail,before=null,after=null){s.audit.unshift({id:id(),at:iso(),actor,action,detail,before,after});s.audit=s.audit.slice(0,3000)}
+function currentStatus(s,b,now=new Date()){const d=dateKey(now);let clock=s.punches.find(p=>p.buddyId===b.id&&!p.out);if(clock){let shift=s.shifts.find(x=>x.buddyId===b.id&&x.campaignId===clock.campaignId&&x.date===clock.date&&x.kind==="work");return shift&&+new Date(clock.in)>shiftSpan(shift)[0]+300000?"Clocked in late":"On the clock"}let shifts=s.shifts.filter(x=>x.buddyId===b.id&&x.date===d);if(s.punches.some(p=>p.buddyId===b.id&&p.date===d&&p.out))return "Done today";if(shifts.some(x=>x.kind==="leave"))return "On leave";let work=shifts.filter(x=>x.kind==="work").sort((a,b)=>a.start.localeCompare(b.start));if(!work.length)return "Off today";return +now>shiftSpan(work[0])[0]+300000?"Late / absent":"Not in yet"}
+function checkCampaign(s,bid,cid){let b=find(s.buddies,bid),c=find(s.campaigns,cid);assert(b&&b.active,"Choose an active Buddy.");assert(c&&b.campaigns.includes(cid),"Select an assigned campaign.");return [b,c]}
+function clockIn(s,bid,cid,now=new Date()){const [b,c]=checkCampaign(s,bid,cid);assert(!s.punches.some(p=>p.buddyId===bid&&!p.out),"Clock out of your active shift first.");let d=dateKey(now);let overnight=s.shifts.find(x=>x.buddyId===bid&&x.campaignId===cid&&x.date===dayAdd(d,-1)&&x.kind==="work"&&+now>=shiftSpan(x)[0]&&+now<shiftSpan(x)[1]);if(overnight)d=overnight.date;const p={id:id(),buddyId:bid,campaignId:cid,date:d,in:now.toISOString(),out:null,rate:getRate(s,b,c),type:c.type,source:s.mode==="buddy"?"buddy-device":"local",updatedAt:iso()};s.punches.push(p);return p}
+function clockOut(s,bid,now=new Date()){const p=s.punches.find(x=>x.buddyId===bid&&!x.out);assert(p,"You are not clocked in.");assert(+now>=+new Date(p.in),"Device time is before your clock-in.");p.out=now.toISOString();p.updatedAt=iso();return p}
+function savePunch(s,form){let [b,c]=checkCampaign(s,form.buddyId,form.campaignId);assert(validDate(form.date)&&validTime(form.start)&&(!form.end||validTime(form.end)),"Enter valid punch dates and times.");let a=at(form.date,form.start),z=form.end?at(form.date,form.end):null;if(z&&z<=a)z=new Date(+z+86400000);let old=find(s.punches,form.id);
+ assert(!s.punches.some(p=>p.id!==form.id&&p.buddyId===b.id&&+new Date(p.in)<(z?+z:Infinity)&&(p.out?+new Date(p.out):Infinity)>+a),"The punch overlaps another time record.");
+ const p={id:form.id||id(),buddyId:b.id,campaignId:c.id,date:form.date,in:a.toISOString(),out:z?.toISOString()||null,rate:old?.campaignId===c.id?old.rate:getRate(s,b,c),type:old?.campaignId===c.id?old.type:c.type,edited:true,source:"admin",updatedAt:iso()};upsert(s.punches,p);return p}
+function generateSlip(s,bid,start,end,cid="all"){assert(validDate(start)&&validDate(end)&&start<=end,"Choose a valid pay period.");const b=find(s.buddies,bid);assert(b,"Choose a Buddy.");if(cid!=="all")assert(b.campaigns.includes(cid),"Campaign not assigned.");const old=s.slips.find(x=>x.buddyId===bid&&x.start===start&&x.end===end&&x.campaignId===cid);assert(!old?.paid,"Paid payslips are locked. Mark unpaid first.");const p=payroll(s,bid,start,end,cid);const slip={id:old?.id||id(),buddyId:bid,campaignId:cid,start,end,dueDate:cid==="all"?null:dayAdd(end,find(s.campaigns,cid)?.delay||0),createdAt:iso(),hours:p.hours,basic:p.basic,earned:p.earned,adjust:p.adjust,net:p.net,rows:p.rows,adjustments:p.adjustments,paid:false,sent:old?.sent||false,updatedAt:iso()};upsert(s.slips,slip);return slip}
+const arrays=["campaigns","buddies","shifts","punches","requests","adjustments","slips","messages","metrics","events","audit","notes"];
+function validateState(s){assert(s&&s.schema===VERSION&&typeof s.workspaceId==="string"&&["admin","buddy"].includes(s.mode),"Unsupported backup version or file type.");for(const k of arrays){assert(Array.isArray(s[k]),"Invalid backup: "+k);assert(s[k].length<=100000,"Backup too large.");assert(s[k].every(r=>r&&typeof r.id==="string"),"Invalid record in "+k);assert(new Set(s[k].map(r=>r.id)).size===s[k].length,"Duplicate IDs in "+k)}
+ assert(s.owner&&typeof s.owner.name==="string"&&s.settings&&typeof s.settings==="object"&&s.qr&&typeof s.qr==="object","Invalid workspace settings.");assert(s.buddies.every(b=>typeof b.name==="string"&&Array.isArray(b.campaigns)&&Number.isFinite(b.limit)&&b.limit>=0&&b.limit<=24),"Invalid Buddy records.");
+ assert(s.campaigns.every(c=>typeof c.name==="string"&&Number.isFinite(c.rate)&&c.rate>=0&&["hourly","daily","shift"].includes(c.type)),"Invalid campaign records.");
+ assert(s.shifts.every(x=>validDate(x.date)&&validTime(x.start)&&validTime(x.end)&&["work","leave","off"].includes(x.kind)),"Invalid shifts.");
+ assert(s.punches.every(p=>validDate(p.date)&&validDateTime(p.in)&&(p.out===null||validDateTime(p.out)&&+new Date(p.out)>=+new Date(p.in))),"Invalid punch times.");
+ assert(s.adjustments.every(a=>validDate(a.date)&&Number.isFinite(a.amount)),"Invalid adjustments.");
+ assert(s.slips.every(a=>validDate(a.start)&&validDate(a.end)&&Number.isFinite(a.net)&&Array.isArray(a.rows)&&a.rows.every(r=>validDate(r.date)&&Number.isFinite(r.amount)&&Number.isFinite(r.hours))&&Array.isArray(a.adjustments)&&a.adjustments.every(r=>validDate(r.date)&&Number.isFinite(r.amount))),"Invalid payslips.");assert(s.messages.every(x=>typeof x.from==="string"&&typeof x.to==="string"&&typeof x.body==="string"&&validDateTime(x.at)),"Invalid messages.");assert(s.metrics.every(x=>validDate(x.date)&&Number.isFinite(x.value)),"Invalid metrics.");assert(s.requests.every(x=>validDate(x.date)&&typeof x.note==="string"&&["Pending","Approved","Declined","Withdrawn"].includes(x.status)),"Invalid requests.");assert(s.events.every(x=>validDate(x.date)&&typeof x.title==="string"),"Invalid events.");assert(s.audit.every(x=>validDateTime(x.at)&&typeof x.action==="string"),"Invalid audit log.");
+ if(s.mode==="buddy")assert(s.buddies.length===1&&s.buddies[0].id===s.selfId,"Invalid Buddy workspace.");
+ return s}
+function backup(s){return {format:"buddyhub-backup",version:VERSION,exportedAt:iso(),state:s}}
+function restore(p){assert(p?.format==="buddyhub-backup"&&p.version===VERSION,"This is not a BuddyHub backup file.");return validateState(p.state)}
+function buddyPacket(s,bid){
+ assert(s.mode==="admin","Only the admin workspace can create a Buddy package.");const b=find(s.buddies,bid);assert(b,"Buddy not found.");const target=empty(s.owner.name);target.workspaceId=s.workspaceId;target.mode="buddy";target.selfId=bid;target.buddies=[structuredClone(b)];target.campaigns=s.campaigns.filter(c=>b.campaigns.includes(c.id));target.contacts=s.buddies.filter(x=>x.active&&x.id!==bid).map(x=>({id:x.id,name:x.name}));target.seats=s.seatVisible?s.buddies.filter(x=>x.active&&x.seat).map(x=>({id:x.id,name:x.name,seat:x.seat})):[];for(const k of ["shifts","punches","requests","adjustments","metrics"])target[k]=s[k].filter(r=>r.buddyId===bid);target.slips=s.slips.filter(r=>r.buddyId===bid&&r.sent);target.messages=s.messages.filter(m=>m.to==="team"||m.from===bid||m.to===bid);target.qr=s.qr[bid]?{[bid]:s.qr[bid]}:{};target.updatedAt=iso();target.demo=s.demo;return {format:"buddyhub-buddy-package",version:VERSION,exportedAt:iso(),state:target}}
+function enterBuddy(p,old){assert(p?.format==="buddyhub-buddy-package"&&p.version===VERSION,"Choose a Buddy package from your admin.");const next=validateState(p.state);assert(next.mode==="buddy","Invalid Buddy package.");
+ if(old?.mode==="buddy"&&old.workspaceId===next.workspaceId&&old.selfId===next.selfId){for(const k of ["punches","requests","metrics","messages"]){for(const r of old[k]){let current=find(next[k],r.id);if(!current)next[k].push(r);else if(k==="punches"&&!current.edited&&!current.out&&r.out)upsert(next[k],r)}}next.notes=old.notes;next.events=old.events;next.settings=old.settings}
+ return next
+}
+function outgoing(s,bid){assert(s.mode==="buddy"||s.buddies.some(b=>b.id===bid),"Buddy not found.");const who=s.mode==="buddy"?s.selfId:bid;return {format:"buddyhub-buddy-submission",version:VERSION,workspaceId:s.workspaceId,buddyId:who,exportedAt:iso(),punches:s.punches.filter(r=>r.buddyId===who&&!r.edited),requests:s.requests.filter(r=>r.buddyId===who&&["Pending","Withdrawn"].includes(r.status)),metrics:s.metrics.filter(r=>r.buddyId===who),messages:s.messages.filter(m=>m.from===who)}}
+function mergeSubmission(s,p){
+ assert(s.mode==="admin"&&p?.format==="buddyhub-buddy-submission"&&p.version===VERSION&&p.workspaceId===s.workspaceId,"This submission is from a different workspace or has the wrong format.");const b=find(s.buddies,p.buddyId);assert(b?.active,"Buddy is not active in your workspace.");
+ const counts={punches:0,requests:0,metrics:0,messages:0,skipped:0};for(const key of ["punches","requests","metrics","messages"])assert(Array.isArray(p[key])&&p[key].length<=20000,"Invalid submission records.");
+ for(const r of p.punches){const c=find(s.campaigns,r.campaignId);if(!r||typeof r.id!=="string"||r.buddyId!==b.id||!c||!b.campaigns.includes(c.id)||!validDate(r.date)||!validDateTime(r.in)||(r.out!==null&&(!validDateTime(r.out)||+new Date(r.out)<+new Date(r.in)))){counts.skipped++;continue}let old=find(s.punches,r.id);if(old&&(old.buddyId!==b.id||old.edited||old.out||old.in!==r.in||old.campaignId!==r.campaignId||old.date!==r.date)){counts.skipped++;continue}if(old&&!r.out)continue;let newp={id:r.id,buddyId:b.id,campaignId:c.id,date:r.date,in:r.in,out:r.out,rate:old?.rate??getRate(s,b,c),type:old?.type??c.type,source:"imported",updatedAt:iso()};upsert(s.punches,newp);counts.punches++}
+ for(const r of p.requests){if(!r||typeof r.id!=="string"||r.buddyId!==b.id||!b.campaigns.includes(r.campaignId)||!validDate(r.date)||!["Pending","Withdrawn"].includes(r.status)||!["Fix punch","Different hours","Add shift","Day off","Time off"].includes(r.type)||typeof r.note!=="string"){counts.skipped++;continue}if(["Fix punch","Different hours","Add shift"].includes(r.type)&&(!validTime(r.start)||!validTime(r.end))){counts.skipped++;continue}let old=find(s.requests,r.id);if(old&&(old.buddyId!==b.id||old.status!=="Pending"||r.status!=="Withdrawn"))continue;upsert(s.requests,{id:r.id,buddyId:b.id,campaignId:r.campaignId,date:r.date,type:r.type,start:r.start,end:r.end,note:r.note.slice(0,2000),status:r.status,updatedAt:iso()});counts.requests++}
+ for(const r of p.metrics){if(!r||typeof r.id!=="string"||r.buddyId!==b.id||!validDate(r.date)||!b.campaigns.includes(r.campaignId)||!Number.isFinite(r.value)||r.value<0){counts.skipped++;continue}let old=find(s.metrics,r.id);if(old&&old.buddyId!==b.id)continue;upsert(s.metrics,{id:r.id,buddyId:b.id,campaignId:r.campaignId,date:r.date,name:String(r.name||"Metric").slice(0,80),value:r.value,updatedAt:iso()});counts.metrics++}
+ for(const r of p.messages){if(!r||typeof r.id!=="string"||r.from!==b.id||!["team","admin",...s.buddies.map(x=>x.id)].includes(r.to)||!validDateTime(r.at)||typeof r.body!=="string"||find(s.messages,r.id))continue;s.messages.push({id:r.id,from:b.id,to:r.to,body:r.body.slice(0,5000),at:r.at,badge:r.badge?String(r.badge).slice(0,60):undefined});counts.messages++}
+ addAudit(s,s.owner.name,"Import Buddy submission",b.name+" · "+JSON.stringify(counts));return counts
+}
+const api={VERSION,STORAGE_KEY,PREVIOUS_KEY,TZ,id,iso,dateKey,timeKey,at,dayAdd,fmtDate,shortDate,fmtTime,weekday,money,round,initials,hour,validDate,validTime,validDateTime,assert,rangeFor,shiftSpan,overlapMinutes,empty,seed,find,upsert,getRate,payRows,payroll,addAudit,currentStatus,checkCampaign,clockIn,clockOut,savePunch,generateSlip,validateState,backup,restore,buddyPacket,enterBuddy,outgoing,mergeSubmission};
+global.BuddyCore=api;if(typeof module!=="undefined"&&module.exports)module.exports=api;
+})(typeof globalThis!=="undefined"?globalThis:window);
+/* BuddyHub Hybrid backend. Cloudflare Worker + D1. No external dependencies. */
+const C=globalThis.BuddyCore, te=new TextEncoder(), td=new TextDecoder();
+const enc=s=>te.encode(s), b64=b=>btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const un64=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')+'='.repeat((4-s.length%4)%4)),c=>c.charCodeAt(0));
+const rnd=n=>crypto.getRandomValues(new Uint8Array(n));
+const sha=async s=>b64(await crypto.subtle.digest('SHA-256',enc(s)));
+const eq=(a,b)=>{a=String(a);b=String(b);let r=a.length^b.length;for(let i=0;i<Math.max(a.length,b.length);i++)r|=(a.charCodeAt(i)||0)^(b.charCodeAt(i)||0);return r===0};
+const fail=(status,message)=>{throw Object.assign(Error(message),{status})};
+const requireThat=(ok,message,status=400)=>{if(!ok)fail(status,message)};
+const now=()=>Date.now(), iso=()=>new Date().toISOString();
+const db=(e,s,...args)=>e.DB.prepare(s).bind(...args);
+const one=(e,s,...args)=>db(e,s,...args).first();
+const all=async(e,s,...args)=>(await db(e,s,...args).all()).results;
+const run=(e,s,...args)=>db(e,s,...args).run();
+const changed=r=>r.meta?.changes===1;
+const cleanName=s=>{const u=String(s||'').trim().toLowerCase();requireThat(/^[a-z0-9][a-z0-9._-]{2,39}$/.test(u),'Username must be 3–40 letters, numbers, dots, underscores or hyphens.');return u};
+// The browser stretches passwords with PBKDF2-SHA256 (600,000 iterations).
+// The Worker stores an HMAC-peppered verifier, not the password or client proof.
+// This keeps the expensive derivation within the device, away from the free Worker CPU cap.
+async function pepper(e,value){
+ requireThat(typeof e.AUTH_PEPPER==='string'&&e.AUTH_PEPPER.length>=32,'Set a private AUTH_PEPPER secret in Cloudflare.',503);
+ const key=await crypto.subtle.importKey('raw',enc(e.AUTH_PEPPER),{name:'HMAC',hash:'SHA-256'},false,['sign']);
+ return new Uint8Array(await crypto.subtle.sign('HMAC',key,enc(value)));
+}
+function validProof(p){return typeof p==='string'&&/^[A-Za-z0-9_-]{43}$/.test(p)}
+async function phash(e,salt,proof){requireThat(validProof(proof),'Invalid password proof.',400);return b64(await pepper(e,'buddyhub-auth-v2|'+salt+'|'+proof))}
+async function credentials(e,salt,proof){requireThat(typeof salt==='string'&&/^[A-Za-z0-9_-]{22}$/.test(salt)&&un64(salt).length===16,'Invalid password salt.');return {salt,hash:await phash(e,salt,proof)}}
+async function body(req){requireThat(Number(req.headers.get('content-length')||0)<=1600000,'Request too large.',413);const x=await req.text();requireThat(x.length<=1600000,'Request too large.',413);try{return JSON.parse(x)}catch{fail(400,'Invalid JSON.')}}
+async function workspace(e){const row=await one(e,'SELECT rev,doc FROM workspace WHERE id=1');requireThat(row,'Run the database setup and create your admin.',503);return {rev:row.rev,state:JSON.parse(row.doc)}}
+async function setState(e,rev,s){C.validateState(s);s.updatedAt=iso();const doc=JSON.stringify(s);requireThat(enc(doc).length<1450000,'Workspace storage limit reached; export and archive older records before adding more.',413);return changed(await run(e,'UPDATE workspace SET doc=?,rev=rev+1 WHERE id=1 AND rev=?',doc,rev))}
+async function throttle(e,key,max){let bucket=Math.floor(now()/900000);let r=await db(e,'INSERT INTO throttle(key,bucket,count) VALUES(?,?,1) ON CONFLICT(key) DO UPDATE SET count=CASE WHEN bucket=excluded.bucket THEN count+1 ELSE 1 END,bucket=excluded.bucket RETURNING count',key,bucket).first();requireThat(r.count<=max,'Too many attempts. Try again in 15 minutes.',429)}
+function identity(a){return {id:a.id,username:a.username,role:a.role,forceChange:!!a.force_change}}
+async function auth(req,e,{allowChange=false,skipActive=false}={}){
+ const token=(req.headers.get('authorization')||'').match(/^Bearer ([A-Za-z0-9_-]{43})$/)?.[1];requireThat(token,'Please sign in.',401);
+ const a=await one(e,'SELECT a.*,s.expires FROM sessions s JOIN accounts a ON a.id=s.account_id WHERE s.token_hash=?',await sha(token));
+ requireThat(a&&a.expires>now()&&a.enabled,'Session expired or account disabled. Sign in again.',401);
+ if(a.role==='buddy'&&!skipActive){let w=await workspace(e);requireThat(C.find(w.state.buddies,a.id)?.active,'Your Buddy account is inactive. Contact your admin.',403)}
+ requireThat(allowChange||!a.force_change,'Change your temporary password first.',428);return {...a,token};
+}
+function admin(a){requireThat(a.role==='admin','Administrator access required.',403)}
+async function session(e,a){const token=b64(rnd(32)),expires=now()+7*86400000;await run(e,'INSERT INTO sessions VALUES(?,?,?)',await sha(token),a.id,expires);return {token,expires,user:identity(a)}}
+function scope(s,a){
+ if(a.role==='admin'){const out=structuredClone(s);delete out._ops;delete out._notifications;return out}
+ // The only Buddy data received by the browser is this server-filtered projection.
+ let out=C.buddyPacket(s,a.id).state;out.events=s.events.filter(x=>x.buddyId===a.id);out.notes=s.notes.filter(x=>x.id==='vault-'+a.id);
+ // Do not disclose any other Buddy's rates or private records, including audit.
+ return out;
+}
+function same(a,b){return JSON.stringify(a??null)===JSON.stringify(b??null)}
+const fields=['punches','requests','metrics','messages','events','notes'];
+function applyBuddy(s,a,ops){
+ const bid=a.id,b=C.find(s.buddies,bid);requireThat(b?.active,'Your account is inactive.',403);
+ requireThat(Array.isArray(ops)&&ops.length<=100,'Too many changes in one request.');
+ for(const ch of ops){
+  const k=ch.key,id=ch.id,n=ch.after;
+  requireThat(fields.includes(k)&&typeof id==='string'&&id.length<=100&&(!n||n.id===id),'Invalid Buddy change.');const old=C.find(s[k],id);
+  const own=()=>requireThat(!old||old.buddyId===bid,'You cannot edit another Buddy’s records.',403);
+  if(k==='punches'){
+   own();requireThat(n&&n.buddyId===bid,'You cannot delete punches or change the assigned Buddy.',403);
+   const inMs=Date.parse(n.in),outMs=n.out===null?null:Date.parse(n.out);requireThat(Number.isFinite(inMs)&&inMs<=now()+120000&&inMs>=now()-7*86400000&& (outMs===null||Number.isFinite(outMs)&&outMs>=inMs&&outMs<=now()+120000&&outMs-inMs<=36*3600000),'Invalid time. Offline records must be synced within seven days, and shifts cannot exceed 36 hours.');
+   const c=C.find(s.campaigns,n.campaignId);
+   if(old){requireThat(!old.edited&&old.in===n.in&&old.campaignId===n.campaignId&&(!old.out||old.out===n.out),'This record was changed or reviewed by your admin. Ask them to correct it.',409);if(!old.out&&n.out){old.out=new Date(outMs).toISOString();old.updatedAt=iso();old.source='buddy-device / review'};continue}
+   requireThat(c&&b.campaigns.includes(c.id),'Campaign not assigned.',403);
+   requireThat(!s.punches.some(p=>p.buddyId===bid&&Date.parse(p.in)<(outMs??Infinity)&&(p.out?Date.parse(p.out):Infinity)>inMs),'Overlapping clock record; ask your admin to review.',409);
+   let d=C.dateKey(new Date(inMs));const overnight=s.shifts.find(x=>x.buddyId===bid&&x.campaignId===c.id&&x.date===C.dayAdd(d,-1)&&x.kind==='work'&&inMs>=C.shiftSpan(x)[0]&&inMs<C.shiftSpan(x)[1]);if(overnight)d=overnight.date;
+   s.punches.push({id,buddyId:bid,campaignId:c.id,date:d,in:new Date(inMs).toISOString(),out:outMs===null?null:new Date(outMs).toISOString(),rate:C.getRate(s,b,c),type:c.type,source:'buddy-device / review',updatedAt:iso()});
+  } else if(k==='requests'){
+   own();requireThat(n&&n.buddyId===bid&&b.campaigns.includes(n.campaignId)&&C.validDate(n.date)&&C.validTime(n.start)&&C.validTime(n.end)&&['Fix punch','Different hours','Add shift','Day off','Time off'].includes(n.type)&&typeof n.note==='string'&&n.note.trim()&&n.note.length<=2000,'Invalid request.');
+   if(old){requireThat(old.status==='Pending'&&n.status==='Withdrawn','Only pending requests may be withdrawn.',409);old.status='Withdrawn';old.updatedAt=iso()}
+   else{requireThat(n.status==='Pending','New requests must be pending.');s.requests.push({id,buddyId:bid,campaignId:n.campaignId,date:n.date,type:n.type,start:n.start,end:n.end,note:n.note,status:'Pending',updatedAt:iso()})}
+  } else if(k==='metrics'){
+   own();requireThat(n&&n.buddyId===bid&&b.campaigns.includes(n.campaignId)&&C.validDate(n.date)&&Number.isFinite(n.value)&&n.value>=0&&typeof n.name==='string','Invalid metric.');C.upsert(s.metrics,{id,buddyId:bid,campaignId:n.campaignId,date:n.date,name:n.name.slice(0,80),value:n.value,updatedAt:iso()});
+  } else if(k==='events'){
+   own();if(!n){s.events=s.events.filter(x=>x.id!==id);continue}requireThat(n.buddyId===bid&&C.validDate(n.date)&&(!n.time||C.validTime(n.time))&&typeof n.title==='string','Invalid event.');C.upsert(s.events,{id,buddyId:bid,title:n.title.slice(0,80),date:n.date,time:n.time||''});
+  } else if(k==='notes'){
+   requireThat(id==='vault-'+bid&&n&&typeof n.data==='string'&&n.data.length<=150000&&typeof n.salt==='string'&&typeof n.iv==='string','Invalid private vault.');C.upsert(s.notes,{id,data:n.data,salt:n.salt,iv:n.iv});
+  } else if(k==='messages'){
+   if(!old){requireThat(n&&n.from===bid&&['admin','team',...s.buddies.filter(x=>x.active).map(x=>x.id)].includes(n.to)&&typeof n.body==='string'&&n.body.trim()&&n.body.length<=5000,'Invalid message.');s.messages.push({id,from:bid,to:n.to,body:n.body,at:iso(),...(n.badge?{badge:String(n.badge).slice(0,60)}:{})});continue}
+   requireThat(old.to==='team'||old.from===bid||old.to===bid,'Message not available.',403);
+   if(!n){requireThat(old.from===bid,'Only your own messages can be deleted.',403);s.messages=s.messages.filter(m=>m.id!==id);continue}
+   if(n.body!==ch.before?.body){requireThat(old.from===bid&&typeof n.body==='string'&&n.body.trim()&&n.body.length<=5000,'Only your own message can be edited.',403);old.body=n.body}
+   // Reactions are applied only for the authenticated Buddy, never for another user.
+   if(!same(n.reactions,ch.before?.reactions)){old.reactions??={};for(const em of ['👍','❤️','😂','😮','😢','🎉']){const a0=old.reactions[em]||[],desired=Array.isArray(n.reactions?.[em])&&n.reactions[em].includes(bid);old.reactions[em]=a0.filter(x=>x!==bid);if(desired)old.reactions[em].push(bid)}}
+  }
+ }
+}
+function validateAdminState(s,old){
+ C.validateState(s);requireThat(s.mode==='admin'&&s.selfId===null,'Invalid admin workspace.');requireThat(!s.demo,'Demo data cannot be uploaded. Start with a real backup.');
+ // Restores keep this server’s workspace identity and internal operation history.
+ s.workspaceId=old.workspaceId;s._ops=old._ops||[];s._notifications=old._notifications||[];delete s.contacts;delete s.seats;
+ for(const b of s.buddies){requireThat(b.id!=='admin'&&b.campaigns.every(id=>C.find(s.campaigns,id)),'Invalid Buddy campaign.');requireThat(Object.values(b.rates||{}).every(v=>Number.isFinite(v)&&v>=0),'Invalid rate override.')}
+ // Only administrators can change rates, payroll, schedules, or approve requests.
+ return s;
+}
+async function mutate(req,e,a){
+ const data=await body(req),op=data.op;requireThat(typeof op==='string'&&op.length<=100,'Missing operation ID.');
+ for(let attempt=0;attempt<4;attempt++){
+  const w=await workspace(e),prior=w.state,s=structuredClone(prior);
+  if(s._ops?.includes(op))return {rev:w.rev,state:scope(s,a)};
+  if(a.role==='admin'){requireThat(data.rev===w.rev,'Another device changed the workspace. Refresh and repeat this edit.',409);validateAdminState(data.state,prior);Object.assign(s,data.state);
+   const oldShifts=new Map(prior.shifts.map(x=>[x.id,x])),newShifts=new Map(s.shifts.map(x=>[x.id,x])),affected=new Set();
+   for(const id of new Set([...oldShifts.keys(),...newShifts.keys()])){let before=oldShifts.get(id),after=newShifts.get(id);if(same(before,after))continue;for(const sh of [before,after])if(sh&&sh.date>=C.dateKey())affected.add(sh.buddyId)}
+   s._notifications=[...(prior._notifications||[]).filter(x=>x.at>now()-600000),...[...affected].map(account=>({id:C.id(),account,at:now(),kind:'schedule'}))].slice(-1000)
+}
+  else applyBuddy(s,a,data.changes);
+  s._ops=[...(prior._ops||[]).slice(-999),op];C.addAudit(s,a.username,a.role==='admin'?'Admin sync':'Buddy sync',a.role==='admin'?'Workspace update':'Buddy records synchronized');
+  if(await setState(e,w.rev,s))return {rev:w.rev+1,state:scope(s,a)};
+  if(a.role==='admin')fail(409,'Another device changed the workspace. Refresh and repeat this edit.');
+ }
+ fail(409,'Workspace is busy. Retry synchronization.');
+}
+// RFC 8291 aes128gcm Web Push, with VAPID authentication (RFC 8292).
+const concat=(...parts)=>{const out=new Uint8Array(parts.reduce((n,p)=>n+p.byteLength,0));let at=0;for(const p of parts){out.set(new Uint8Array(p),at);at+=p.byteLength}return out};
+async function hkdf(ikm,salt,info,length){const key=await crypto.subtle.importKey('raw',ikm,'HKDF',false,['deriveBits']);return new Uint8Array(await crypto.subtle.deriveBits({name:'HKDF',hash:'SHA-256',salt,info},key,length*8))}
+async function vapid(e){
+ let r=await one(e,"SELECT value FROM config WHERE key='vapid'");if(r)return JSON.parse(r.value);
+ const k=await crypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},true,['sign','verify']);const privateKey=await crypto.subtle.exportKey('jwk',k.privateKey),publicKey=b64(await crypto.subtle.exportKey('raw',k.publicKey));
+ await run(e,"INSERT OR IGNORE INTO config VALUES('vapid',?)",JSON.stringify({privateKey,publicKey}));return JSON.parse((await one(e,"SELECT value FROM config WHERE key='vapid'")).value);
+}
+// Native FCM uses the existing subscription and delivery tables, with a distinct endpoint namespace.
+// Service account JSON must live only in the Cloudflare FCM_SERVICE_ACCOUNT Secret.
+const FCM_PROJECT='buddyhub-53c63';
+const nativeEndpoint=id=>typeof id==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(id)?'fcm:'+id.toLowerCase():null;
+function fcmCredentials(e){
+ let c;try{c=JSON.parse(e.FCM_SERVICE_ACCOUNT||'{}')}catch{}
+ requireThat(c?.project_id===FCM_PROJECT&&typeof c.client_email==='string'&&typeof c.private_key==='string'&&c.private_key.includes('BEGIN PRIVATE KEY'),'Native notifications are not configured on the BuddyHub server. Ask your administrator.',503);
+ return c;
+}
+let fcmAccess=null;
+async function fcmOAuth(e){
+ const c=fcmCredentials(e);if(fcmAccess?.email===c.client_email&&fcmAccess.until>now()+120000)return fcmAccess.token;
+ const raw=Uint8Array.from(atob(c.private_key.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\s/g,'')),x=>x.charCodeAt(0));
+ const key=await crypto.subtle.importKey('pkcs8',raw,{name:'RSASSA-PKCS1-v1_5',hash:'SHA-256'},false,['sign']);
+ const t=Math.floor(now()/1000);
+ const assertion=b64(enc(JSON.stringify({alg:'RS256',typ:'JWT'})))+'.'+b64(enc(JSON.stringify({iss:c.client_email,scope:'https://www.googleapis.com/auth/firebase.messaging',aud:'https://oauth2.googleapis.com/token',iat:t,exp:t+3600})));
+ const jwt=assertion+'.'+b64(await crypto.subtle.sign('RSASSA-PKCS1-v1_5',key,enc(assertion)));
+ const res=await fetch('https://oauth2.googleapis.com/token',{method:'POST',redirect:'error',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'urn:ietf:params:oauth:grant-type:jwt-bearer',assertion:jwt}).toString()});
+ const j=await res.json();requireThat(res.ok&&typeof j.access_token==='string','Firebase server authorization failed. Verify the Cloudflare secret and Firebase service account permissions.',502);
+ fcmAccess={email:c.client_email,token:j.access_token,until:now()+Math.min(Number(j.expires_in)||3600,3600)*1000};return j.access_token;
+}
+async function sendFcm(e,sub,payload,expiry=now()+120000){
+ // Session binding stops native delivery after logout, password reset or expiration.
+ if(!sub.sessionHash||sub.expires<=now()||!await one(e,'SELECT token_hash FROM sessions WHERE token_hash=? AND account_id=? AND expires>?',sub.sessionHash,sub.account,now()))return new Response(null,{status:410});
+ const ttl=Math.max(0,Math.min(120,Math.floor((expiry-now())/1000)));if(!ttl)return new Response(null,{status:204});
+ const data={title:String(payload.title||'BuddyHub').slice(0,100),body:String(payload.body||'Open BuddyHub to view your update.').slice(0,200),tag:String(payload.tag||'buddyhub').slice(0,180),page:String(payload.page||'Today'),lease:sub.lease,expiresAt:String(Math.min(expiry,now()+ttl*1000))};
+ const access=await fcmOAuth(e);
+ const r=await fetch('https://fcm.googleapis.com/v1/projects/'+FCM_PROJECT+'/messages:send',{method:'POST',redirect:'error',headers:{Authorization:'Bearer '+access,'Content-Type':'application/json'},body:JSON.stringify({message:{token:sub.token,data,android:{priority:'HIGH',ttl:ttl+'s'}}})});
+ if(r.ok)return r;
+ const err=await r.json().catch(()=>({}));
+ // Only remove a device for explicitly unregistered tokens; other errors may be misconfiguration.
+ if(err?.error?.details?.some(d=>d.errorCode==='UNREGISTERED'))return new Response(null,{status:410});
+ if(r.status===401)fcmAccess=null;
+ return new Response(null,{status:r.status===404?502:r.status});
+}
+function validEndpoint(raw){try{const u=new URL(raw);return u.protocol==='https:'&&!u.username&&!u.password&&!u.port&&['fcm.googleapis.com','android.googleapis.com','updates.push.services.mozilla.com','web.push.apple.com'].includes(u.hostname)}catch{return false}}
+async function push(e,subscription,payload,expiry){
+ if(subscription.transport==='fcm')return sendFcm(e,subscription,payload,expiry);
+ const endpoint=subscription.endpoint;requireThat(validEndpoint(endpoint),'Unsupported push provider.');const va=await vapid(e),u=new URL(endpoint);
+ const signing=await crypto.subtle.importKey('jwk',va.privateKey,{name:'ECDSA',namedCurve:'P-256'},false,['sign']);
+ const jwt=b64(enc(JSON.stringify({typ:'JWT',alg:'ES256'})))+'.'+b64(enc(JSON.stringify({aud:u.origin,exp:Math.floor(now()/1000)+3600,sub:e.PUSH_CONTACT||'mailto:buddyhub@example.invalid'})));
+ const signature=b64(await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},signing,enc(jwt)));
+ const ua=un64(subscription.keys.p256dh),authSecret=un64(subscription.keys.auth),sender=await crypto.subtle.generateKey({name:'ECDH',namedCurve:'P-256'},true,['deriveBits']),senderPub=new Uint8Array(await crypto.subtle.exportKey('raw',sender.publicKey));
+ const client=await crypto.subtle.importKey('raw',ua,{name:'ECDH',namedCurve:'P-256'},false,[]),shared=await crypto.subtle.deriveBits({name:'ECDH',public:client},sender.privateKey,256),ikm=await hkdf(shared,authSecret,concat(enc('WebPush: info\0'),ua,senderPub),32),salt=rnd(16);
+ const cek=await hkdf(ikm,salt,enc('Content-Encoding: aes128gcm\0'),16),nonce=await hkdf(ikm,salt,enc('Content-Encoding: nonce\0'),12);
+ const aes=await crypto.subtle.importKey('raw',cek,'AES-GCM',false,['encrypt']),plain=concat(enc(JSON.stringify(payload)),Uint8Array.of(2)),cipher=await crypto.subtle.encrypt({name:'AES-GCM',iv:nonce},aes,plain);
+ const header=new Uint8Array(21);header.set(salt);new DataView(header.buffer).setUint32(16,4096);header[20]=senderPub.length;
+ return fetch(endpoint,{method:'POST',redirect:'error',headers:{Authorization:'vapid t='+jwt+'.'+signature+', k='+va.publicKey,'Content-Encoding':'aes128gcm','Content-Type':'application/octet-stream',TTL:'300',Urgency:'high'},body:concat(header,senderPub,cipher)});
+}
+function reminderCandidates(s,t=now()){
+ const items=[];
+ for(const sh of s.shifts){
+  if(sh.kind!=='work'||!C.find(s.buddies,sh.buddyId)?.active)continue;
+  const [start,end]=C.shiftSpan(sh);if(t<start-300000||t>end||!(t<start+15*60000||t>=end-300000))continue;const p=s.punches.filter(x=>x.buddyId===sh.buddyId&&x.campaignId===sh.campaignId&&x.date===sh.date),active=p.some(x=>!x.out),clocked=p.some(x=>Date.parse(x.in)<end&&(x.out?Date.parse(x.out):Infinity)>start);
+  let name=C.find(s.campaigns,sh.campaignId)?.name||'your campaign',startLabel=C.fmtTime(new Date(start)),endLabel=C.fmtTime(new Date(end));
+  function add(kind,due,expiry,title,body){if(t>=due&&t<expiry)items.push({account:sh.buddyId,key:'shift:'+sh.id+':'+kind+':'+start+':'+end,due,expiry,payload:{title,body,tag:'shift:'+sh.id+':'+kind,page:'Today'}})}
+  if(!clocked)add('before',start-300000,start,'Shift starts in 5 minutes',name+' · scheduled at '+startLabel+' PHT. Get ready to clock in.');
+  if(!clocked)add('late',start+300000,start+15*60000,'Missed clock-in?',name+' · Your scheduled shift has started. Open BuddyHub to check in.');
+  if(active)add('end',end-300000,end,'Shift ends in 5 minutes',name+' · scheduled to end at '+endLabel+' PHT. Remember to clock out.');
+ }
+ return items;
+}
+async function dueNotifications(e){
+ let t=now(),w=await workspace(e),s=w.state,active=s.buddies.filter(b=>b.active).map(b=>b.id),subs=await all(e,'SELECT s.* FROM subscriptions s JOIN accounts a ON a.id=s.account_id WHERE a.enabled=1 AND a.force_change=0');
+ subs=subs.filter(x=>{try{const sub=JSON.parse(x.subscription);return sub.transport!=='fcm'||sub.expires>t}catch{return false}});
+ const candidates=reminderCandidates(s,t);
+ // New chat messages and released payslips. No confidential payroll values in lock-screen text.
+ for(const m of s.messages){let at=Date.parse(m.at);if(at<t-10*60000||at>t+120000)continue;let recipients=m.to==='team'?['admin',...active].filter(x=>x!==m.from):[m.to];for(const account of recipients)candidates.push({account,key:'msg:'+m.id,due:at,expiry:at+10*60000,payload:{title:m.slipId?'New payslip':'New BuddyHub message',body:m.slipId?'Your payslip is available. Sign in to view it.':'Open BuddyHub to read your message.',tag:'message:'+m.id,page:m.slipId?'My pay':'Messages'}})}
+ // Schedule changes created by admin are inferred from the recent audit change, including copy-week.
+ const changes=(s._notifications||[]).filter(x=>x.kind==='schedule'&&x.at>=t-10*60000);
+ for(const x of changes)candidates.push({account:x.account,key:'schedule:'+x.id,due:x.at,expiry:x.at+10*60000,payload:{title:'Your schedule was updated',body:'Open BuddyHub to check your upcoming shifts.',tag:'schedule:'+x.id,page:'Calendar'}});
+ const inserts=[];for(const c of candidates)for(const sub of subs.filter(x=>x.account_id===c.account&&(x.account_id==='admin'||active.includes(x.account_id)))){const id=await sha(c.key+'|'+sub.endpoint);inserts.push(db(e,'INSERT OR IGNORE INTO deliveries(id,account_id,endpoint,payload,due,expiry) VALUES(?,?,?,?,?,?)',id,c.account,sub.endpoint,JSON.stringify(c.payload),c.due,c.expiry));if(inserts.length>=40)break}
+ if(inserts.length)await e.DB.batch(inserts.slice(0,40));
+ // Avoid stale reminders after the schedule changed, the Buddy clocked in, or account was disabled.
+ const validIds=new Set();for(const c of candidates)for(const sub of subs.filter(x=>x.account_id===c.account))validIds.add(await sha(c.key+'|'+sub.endpoint));
+ const rows=await all(e,"SELECT * FROM deliveries WHERE status='pending' AND due<=? AND expiry>? ORDER BY due LIMIT 5",t,t);
+ for(const row of rows){if(!validIds.has(row.id)){await run(e,"UPDATE deliveries SET status='cancelled' WHERE id=?",row.id);continue}
+  const sub=subs.find(x=>x.endpoint===row.endpoint&&x.account_id===row.account_id);if(!sub){await run(e,"UPDATE deliveries SET status='cancelled' WHERE id=?",row.id);continue}
+  // Claim first to prevent parallel cron events delivering duplicates; retry transient errors.
+  if(!changed(await run(e,"UPDATE deliveries SET status='sending',attempts=attempts+1 WHERE id=? AND status='pending'",row.id)))continue;
+  try{const r=await push(e,JSON.parse(sub.subscription),JSON.parse(row.payload),row.expiry);if(r.ok)await run(e,"UPDATE deliveries SET status='sent' WHERE id=?",row.id);else if([404,410].includes(r.status)){await run(e,'DELETE FROM subscriptions WHERE endpoint=? AND account_id=? AND subscription=?',row.endpoint,row.account_id,sub.subscription);await run(e,"UPDATE deliveries SET status='expired' WHERE id=?",row.id)}else await run(e,"UPDATE deliveries SET status=?,due=? WHERE id=?",row.attempts>=2?'failed':'pending',t+60000,row.id)}
+  catch{await run(e,"UPDATE deliveries SET status=?,due=? WHERE id=?",row.attempts>=2?'failed':'pending',t+60000,row.id)}
+ }
+ // Recover interrupted claims; prevent unlimited table growth.
+ await run(e,"UPDATE deliveries SET status='pending',due=? WHERE status='sending' AND due<? AND expiry>? AND attempts<3",t,t-120000,t);
+ await run(e,'DELETE FROM deliveries WHERE expiry<?',t-86400000);
+ await run(e,"DELETE FROM subscriptions WHERE endpoint LIKE 'fcm:%' AND json_valid(subscription) AND CAST(json_extract(subscription,'$.expires') AS INTEGER)<=?",t);
+ await run(e,'DELETE FROM sessions WHERE expires<?',t);await run(e,'DELETE FROM throttle WHERE bucket<?',Math.floor(t/900000)-2);
+}
+async function route(req,e,ctx){
+ const path=new URL(req.url).pathname.replace(/\/+$/,'')||'/', method=req.method;
+ if(path==='/'||path==='/health'){requireThat(e.DB,'Bind a D1 database named DB.',503);const exists=await one(e,"SELECT id FROM accounts WHERE role='admin'");return {service:'BuddyHub Hybrid',initialized:!!exists,version:2,nativePush:!!e.FCM_SERVICE_ACCOUNT}}
+ if(path==='/setup'&&method==='POST'){
+  requireThat(typeof e.SETUP_SECRET==='string'&&e.SETUP_SECRET.length>=24,'Set a private SETUP_SECRET in Cloudflare first.',503);
+  const x=await body(req);requireThat(eq(await sha(String(x.secret||'')),await sha(e.SETUP_SECRET)),'Incorrect setup key.',403);requireThat(!await one(e,"SELECT id FROM accounts WHERE role='admin'"),'Admin already configured. Sign in instead.',409);
+  const username=cleanName(x.username),p=await credentials(e,x.salt,x.proof),name=String(x.name||'Administrator').trim().slice(0,80)||'Administrator';
+  // Atomic D1 batch; unique admin ID prevents concurrent setup.
+  await e.DB.batch([db(e,"INSERT INTO accounts(id,username,role,salt,hash,force_change,enabled) VALUES('admin',?,'admin',?,?,0,1)",username,p.salt,p.hash),db(e,'INSERT INTO workspace VALUES(1,0,?)',JSON.stringify(C.empty(name)))]);
+  return {ok:true};
+ }
+ if(path==='/auth/salt'&&method==='POST'){
+  const x=await body(req),u=cleanName(x.username),a=await one(e,'SELECT salt FROM accounts WHERE username=?',u),fake=b64((await pepper(e,'dummy-salt|'+u)).slice(0,16));return {salt:a?.salt||fake}
+ }
+ if(path==='/login'&&method==='POST'){
+  const x=await body(req),u=cleanName(x.username);requireThat(validProof(x.proof),'Incorrect username or password.',401);
+  await throttle(e,'ip:'+await sha(req.headers.get('CF-Connecting-IP')||'local'),60);await throttle(e,'user:'+await sha(u),10);
+  let a=await one(e,'SELECT * FROM accounts WHERE username=?',u);
+  let hash=await phash(e,a?.salt||b64(new Uint8Array(16)),x.proof);requireThat(a&&a.enabled&&eq(hash,a.hash),'Incorrect username or password.',401);
+  if(a.role==='buddy'){const w=await workspace(e);requireThat(C.find(w.state.buddies,a.id)?.active,'Account inactive. Contact your administrator.',403)}
+  await run(e,'DELETE FROM throttle WHERE key=?','user:'+await sha(u));return session(e,a)
+ }
+ if(path==='/logout'&&method==='POST'){const a=await auth(req,e,{allowChange:true,skipActive:true}),x=await body(req);if(x.endpoint)await run(e,'DELETE FROM subscriptions WHERE endpoint=? AND account_id=?',x.endpoint,a.id);await run(e,'DELETE FROM sessions WHERE token_hash=?',await sha(a.token));return {ok:true}}
+ if(path==='/password'&&method==='POST'){
+  const a=await auth(req,e,{allowChange:true}),x=await body(req);requireThat(validProof(x.currentProof),'Invalid current password.');
+  await throttle(e,'password:'+a.id,8);requireThat(eq(await phash(e,a.salt,x.currentProof),a.hash),'Incorrect current password.',403);requireThat(x.salt!==a.salt,'New password must have a new salt.');
+  const p=await credentials(e,x.salt,x.proof);await e.DB.batch([db(e,'UPDATE accounts SET salt=?,hash=?,force_change=0 WHERE id=?',p.salt,p.hash,a.id),db(e,'DELETE FROM sessions WHERE account_id=?',a.id)]);
+  return session(e,{...a,force_change:0})
+ }
+ const a=await auth(req,e);
+ if(path==='/state'&&method==='GET'){const w=await workspace(e);return {rev:w.rev,state:scope(w.state,a),user:identity(a)}}
+ if(path==='/mutate'&&method==='POST')return mutate(req,e,a);
+ if(path==='/accounts'&&method==='GET'){admin(a);return {accounts:await all(e,"SELECT id,username,force_change,enabled FROM accounts WHERE role='buddy'")}}
+ if(path==='/accounts'&&method==='POST'){
+  admin(a);const x=await body(req),w=await workspace(e);requireThat(x.id!=='admin'&&C.find(w.state.buddies,x.id),'Create the Buddy profile first.');const old=await one(e,'SELECT * FROM accounts WHERE id=?',x.id);
+  if(x.action==='disable'||x.action==='enable'){
+   requireThat(old,'No login account yet.');await e.DB.batch([db(e,'UPDATE accounts SET enabled=? WHERE id=?',x.action==='enable'?1:0,x.id),db(e,'DELETE FROM sessions WHERE account_id=?',x.id),db(e,'DELETE FROM subscriptions WHERE account_id=?',x.id)]);return {ok:true}
+  }
+  const u=cleanName(x.username),p=await credentials(e,x.salt,x.proof);let exists=await one(e,'SELECT id FROM accounts WHERE username=?',u);requireThat(!exists||exists.id===x.id,'Username already used.',409);
+  await e.DB.batch([db(e,"INSERT INTO accounts(id,username,role,salt,hash,force_change,enabled) VALUES(?,?,'buddy',?,?,1,1) ON CONFLICT(id) DO UPDATE SET username=excluded.username,salt=excluded.salt,hash=excluded.hash,force_change=1,enabled=1",x.id,u,p.salt,p.hash),db(e,'DELETE FROM sessions WHERE account_id=?',x.id),db(e,'DELETE FROM subscriptions WHERE account_id=?',x.id)]);return {ok:true}
+ }
+ if(path==='/push/native/subscribe'&&method==='POST'){
+  fcmCredentials(e);
+  const x=await body(req),endpoint=nativeEndpoint(x.device);
+  requireThat(endpoint&&typeof x.token==='string'&&/^[A-Za-z0-9_.:\-]{30,4096}$/.test(x.token)&&typeof x.lease==='string'&&/^[A-Za-z0-9_-]{20,80}$/.test(x.lease),'Invalid Android notification registration.');
+  await throttle(e,'fcm-subscribe:'+a.id,30);
+  const sub={transport:'fcm',token:x.token,lease:x.lease,account:a.id,expires:a.expires,sessionHash:await sha(a.token)};
+  // Stable installation id updates a rotated token rather than leaving duplicate subscriptions.
+  await run(e,'INSERT INTO subscriptions VALUES(?,?,?,?) ON CONFLICT(endpoint) DO UPDATE SET account_id=excluded.account_id,subscription=excluded.subscription,created=excluded.created',endpoint,a.id,JSON.stringify(sub),now());
+  return {ok:true,endpoint,expires:a.expires};
+ }
+ if(path==='/push/status'&&method==='POST'){const x=await body(req);return {enabled:!!await one(e,'SELECT endpoint FROM subscriptions WHERE account_id=? AND endpoint=?',a.id,x.endpoint||'')}}
+ if(path==='/push/key'&&method==='GET')return {publicKey:(await vapid(e)).publicKey};
+ if(path==='/push/subscribe'&&method==='POST'){
+  const x=await body(req);requireThat(validEndpoint(x.endpoint)&&x.keys&&un64(x.keys.p256dh||'').length===65&&un64(x.keys.auth||'').length===16,'Invalid browser push subscription.');
+  await run(e,'INSERT INTO subscriptions VALUES(?,?,?,?) ON CONFLICT(endpoint) DO UPDATE SET account_id=excluded.account_id,subscription=excluded.subscription,created=excluded.created',x.endpoint,a.id,JSON.stringify({endpoint:x.endpoint,keys:x.keys}),now());return {ok:true};
+ }
+ if(path==='/push/unsubscribe'&&method==='POST'){let x=await body(req);await run(e,'DELETE FROM subscriptions WHERE account_id=? AND endpoint=?',a.id,x.endpoint);return {ok:true}}
+ if(path==='/push/test'&&method==='POST'){
+  const x=await body(req);const sub=await one(e,'SELECT subscription FROM subscriptions WHERE account_id=? AND endpoint=?',a.id,x.endpoint);requireThat(sub,'Enable notifications first.');
+  await throttle(e,'push-test:'+a.id,8);const r=await push(e,JSON.parse(sub.subscription),{title:'BuddyHub notifications are working',body:'You can now receive shift reminders.',tag:'buddyhub-test',page:a.role==='admin'?'Overview':'Today'});requireThat(r.ok,'Push service returned '+r.status+'. Try disabling and enabling notifications again.',502);return {ok:true}
+ }
+ fail(404,'Endpoint not found.');
+}
+export default {
+ async fetch(req,e,ctx){
+  const origin=req.headers.get('Origin'),allowed=e.APP_ORIGIN||'https://rvworkclaude-sudo.github.io',cors={'Access-Control-Allow-Origin':allowed,'Access-Control-Allow-Headers':'Authorization, Content-Type','Access-Control-Allow-Methods':'GET, POST, OPTIONS','Access-Control-Max-Age':'600','Vary':'Origin','Cache-Control':'no-store','Content-Type':'application/json','X-Content-Type-Options':'nosniff'};
+  if(origin&&origin!==allowed)return new Response(JSON.stringify({error:'Origin not allowed. Check APP_ORIGIN.'}),{status:403,headers:cors});
+  if(req.method==='OPTIONS')return new Response(null,{status:204,headers:cors});
+  try{return new Response(JSON.stringify(await route(req,e,ctx)),{headers:cors})}catch(err){if(!err.status)console.error('BuddyHub error:',err.message);return new Response(JSON.stringify({error:err.status?err.message:'Server error. Check Cloudflare database binding, schema and logs.'}),{status:err.status||500,headers:cors})}
+ },
+ async scheduled(controller,e,ctx){ctx.waitUntil(dueNotifications(e).catch(err=>console.error('Reminder job:',err.message)))}
+};
