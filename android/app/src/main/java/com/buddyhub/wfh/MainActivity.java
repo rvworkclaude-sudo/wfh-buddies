@@ -3,7 +3,12 @@ import android.Manifest;
 import android.app.Activity;
 import android.content.*;
 import android.content.pm.PackageManager;
-import android.graphics.Insets;
+import android.graphics.Color;
+import android.widget.FrameLayout;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
 import android.net.Uri;
 import android.os.*;
 import android.view.*;
@@ -25,12 +30,32 @@ public class MainActivity extends Activity {
  private static boolean trusted(Uri u){return u!=null&&"https".equals(u.getScheme())&&"rvworkclaude-sudo.github.io".equals(u.getHost())&&(u.getPort()==-1||u.getPort()==443)&&u.getUserInfo()==null&&u.getPath()!=null&&u.getPath().startsWith("/wfh-buddies/");}
  @Override public void onCreate(Bundle state){
   super.onCreate(state);NativePush.channel(this);
-  web=new WebView(this);setContentView(web);
-  if(Build.VERSION.SDK_INT>=35){
-   web.setOnApplyWindowInsetsListener((v,i)->{Insets b=i.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());Insets k=i.getInsets(WindowInsets.Type.ime());v.setPadding(b.left,b.top,b.right,Math.max(b.bottom,k.bottom));return i;});
-   web.requestApplyInsets();
+  // Give the WebView a measured safe content rectangle instead of padding the
+  // WebView itself, which can still draw web content under Android system bars.
+  Window window=getWindow();
+  WindowCompat.setDecorFitsSystemWindows(window,false);
+  window.setStatusBarColor(Color.TRANSPARENT);
+  window.setNavigationBarColor(Color.TRANSPARENT);
+  if(Build.VERSION.SDK_INT>=29){
+   window.setStatusBarContrastEnforced(false);
+   window.setNavigationBarContrastEnforced(false);
   }
-  WebSettings s=web.getSettings();s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);s.setBuiltInZoomControls(true);s.setDisplayZoomControls(false);s.setUserAgentString(s.getUserAgentString()+" BuddyHubAndroid/1.3");
+  FrameLayout safeRoot=new FrameLayout(this);
+  safeRoot.setBackgroundColor(Color.WHITE);
+  safeRoot.setClipToPadding(true);
+  web=new WebView(this);
+  safeRoot.addView(web,new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT));
+  ViewCompat.setOnApplyWindowInsetsListener(safeRoot,(view,insets)->{
+   Insets bars=insets.getInsets(WindowInsetsCompat.Type.systemBars()|WindowInsetsCompat.Type.displayCutout());
+   Insets keyboard=insets.getInsets(WindowInsetsCompat.Type.ime());
+   view.setPadding(Math.max(bars.left,keyboard.left),Math.max(bars.top,keyboard.top),Math.max(bars.right,keyboard.right),Math.max(bars.bottom,keyboard.bottom));
+   return WindowInsetsCompat.CONSUMED;
+  });
+  setContentView(safeRoot);
+  WindowCompat.getInsetsController(window,safeRoot).setAppearanceLightStatusBars(true);
+  WindowCompat.getInsetsController(window,safeRoot).setAppearanceLightNavigationBars(true);
+  ViewCompat.requestApplyInsets(safeRoot);
+  WebSettings s=web.getSettings();s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);s.setBuiltInZoomControls(true);s.setDisplayZoomControls(false);s.setUserAgentString(s.getUserAgentString()+" BuddyHubAndroid/1.4");
   web.setWebChromeClient(new WebChromeClient(){
    @Override public boolean onShowFileChooser(WebView w,ValueCallback<Uri[]> cb,FileChooserParams params){if(fileReply!=null)fileReply.onReceiveValue(null);fileReply=cb;try{startActivityForResult(params.createIntent(),PICK);return true;}catch(Exception ex){fileReply=null;cb.onReceiveValue(null);return true;}}
   });

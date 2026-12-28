@@ -231,3 +231,28 @@ input,select,textarea{border-radius:10px}
  .clocktime{font-size:39px}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
+/* Fallback safe zones for older BuddyHub Android builds. Version 1.4 sizes
+   the native WebView to the safe screen area, so it does not need these. */
+@media screen {
+ html[data-native-legacy=true]{--legacy-top:max(32px,env(safe-area-inset-top));--legacy-bottom:max(48px,env(safe-area-inset-bottom))}
+ html[data-native-legacy=true] body::before,
+ html[data-native-legacy=true] body::after{content:"";position:fixed;left:0;right:0;z-index:1000;background:var(--panel);pointer-events:none}
+ html[data-native-legacy=true] body::before{top:0;height:var(--legacy-top)}
+ html[data-native-legacy=true] body::after{bottom:0;height:var(--legacy-bottom)}
+ html[data-native-legacy=true] .app-shell{padding-top:var(--legacy-top)}
+ html[data-native-legacy=true] .topbar{top:var(--legacy-top)}
+ html[data-native-legacy=true] .sidebar{top:var(--legacy-top);bottom:var(--legacy-bottom);max-height:calc(100dvh - var(--legacy-top) - var(--legacy-bottom))}
+ html[data-native-legacy=true] .auth-main{padding-top:calc(16px + var(--legacy-top));padding-bottom:calc(16px + var(--legacy-bottom))}
+ html[data-native-legacy=true] .modalback{padding-top:var(--legacy-top);padding-bottom:var(--legacy-bottom)}
+ html[data-native-legacy=true] .modal{max-height:calc(100dvh - var(--legacy-top) - var(--legacy-bottom) - 16px)}
+ html[data-native-legacy=true] .toast{bottom:calc(84px + var(--legacy-bottom))}
+}
+@media screen and (max-width:767px){
+ html[data-native-legacy=true] .bottomnav{bottom:var(--legacy-bottom)}
+ html[data-native-legacy=true] .main{padding-bottom:calc(80px + var(--legacy-bottom))}
+ html[data-native-legacy=true] .modalback{align-items:flex-end}
+ .bottomnav{padding-bottom:8px}
+ .topbar{flex-shrink:0}
+ .topbar button,.bottomnav button{touch-action:manipulation}
+}
