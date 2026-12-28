@@ -1,6 +1,2 @@
-# BuddyHub Hybrid — Time Zone Update v6
-Upload all the files in this folder directly to the existing GitHub Pages repository root. This build uses flat PNG paths to match the current repository. No nested icon folder, extra build step, new Worker, or database migration is required.
-
-After GitHub Pages finishes deploying, reload the published app online. Look for “Time zone update · v6” on the sign-in screen or workspace footer. Sign in using the existing Cloudflare Worker address and your existing account. Use the top-bar PHT/ET selector or Settings > Display time zone.
-
-The selected time zone changes the display of shift previews, attendance, and chat timestamps. Manual input and payroll work dates remain Philippine time. Access controls, database, and pending local records are unchanged. Do not clear site storage or commit any secrets or private backup files to GitHub.
+# BuddyHub Android wrapper (unbuilt)
+Create a separate GitHub repository, extract and commit all files including .github/workflows/build.yml. In Actions choose Build BuddyHub APK > Run workflow. After a successful build, download the BuddyHub-APK artifact and extract BuddyHub.apk. Install on a test Android device. This is a debug-signed test build; for distribution use a persistent private release signing key. No production website changes are made. Existing Chrome local storage does not transfer to WebView. Test login, attendance, synchronization, navigation and offline behavior before distribution. External authentication, downloads, file upload and native notifications are not implemented or verified. Build requires Android SDK and Gradle; source has not been compiled in this environment.
