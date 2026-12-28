@@ -230,10 +230,17 @@ async function vapid(e){
 // Service account JSON must live only in the Cloudflare FCM_SERVICE_ACCOUNT Secret.
 const FCM_PROJECT='buddyhub-53c63';
 const nativeEndpoint=id=>typeof id==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(id)?'fcm:'+id.toLowerCase():null;
+function fcmCredentialStatus(e){
+ if(!e.FCM_SERVICE_ACCOUNT)return 'missing_secret';
+ let c;try{c=JSON.parse(e.FCM_SERVICE_ACCOUNT)}catch{return 'invalid_json'}
+ if(c?.project_id!==FCM_PROJECT)return 'wrong_project';
+ if(c.type!=='service_account'||typeof c.client_email!=='string'||typeof c.private_key!=='string'||!c.private_key.includes('BEGIN PRIVATE KEY'))return 'invalid_service_account';
+ return 'ready';
+}
 function fcmCredentials(e){
- let c;try{c=JSON.parse(e.FCM_SERVICE_ACCOUNT||'{}')}catch{}
- requireThat(c?.project_id===FCM_PROJECT&&typeof c.client_email==='string'&&typeof c.private_key==='string'&&c.private_key.includes('BEGIN PRIVATE KEY'),'Native notifications are not configured on the BuddyHub server. Ask your administrator.',503);
- return c;
+ const status=fcmCredentialStatus(e);
+ requireThat(status==='ready',status==='missing_secret'?'Firebase credential is missing from Cloudflare.':status==='wrong_project'?'The Firebase service account must belong to buddyhub-53c63.':'Cloudflare requires the full Firebase service-account private key JSON, not google-services.json.',503);
+ return JSON.parse(e.FCM_SERVICE_ACCOUNT);
 }
 let fcmAccess=null;
 async function fcmOAuth(e){
@@ -317,7 +324,7 @@ async function dueNotifications(e){
 }
 async function route(req,e,ctx){
  const path=new URL(req.url).pathname.replace(/\/+$/,'')||'/', method=req.method;
- if(path==='/'||path==='/health'){requireThat(e.DB,'Bind a D1 database named DB.',503);const exists=await one(e,"SELECT id FROM accounts WHERE role='admin'");return {service:'BuddyHub Hybrid',initialized:!!exists,version:2,nativePush:!!e.FCM_SERVICE_ACCOUNT}}
+ if(path==='/'||path==='/health'){requireThat(e.DB,'Bind a D1 database named DB.',503);const exists=await one(e,"SELECT id FROM accounts WHERE role='admin'");const nativePushStatus=fcmCredentialStatus(e);return {service:'BuddyHub Hybrid',initialized:!!exists,version:2,nativePush:nativePushStatus==='ready',nativePushStatus}}
  if(path==='/setup'&&method==='POST'){
   requireThat(typeof e.SETUP_SECRET==='string'&&e.SETUP_SECRET.length>=24,'Set a private SETUP_SECRET in Cloudflare first.',503);
   const x=await body(req);requireThat(eq(await sha(String(x.secret||'')),await sha(e.SETUP_SECRET)),'Incorrect setup key.',403);requireThat(!await one(e,"SELECT id FROM accounts WHERE role='admin'"),'Admin already configured. Sign in instead.',409);

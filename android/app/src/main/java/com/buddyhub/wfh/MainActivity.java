@@ -9,6 +9,8 @@ import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsAnimationCompat;
+import java.util.List;
 import android.net.Uri;
 import android.os.*;
 import android.view.*;
@@ -21,6 +23,7 @@ import java.util.Arrays;
 
 public class MainActivity extends Activity {
  private WebView web;
+ private boolean imeOpen=false;
  private static final String HOME="https://rvworkclaude-sudo.github.io/wfh-buddies/";
  private static final String ORIGIN="https://rvworkclaude-sudo.github.io";
  private static final int NOTIFY=71, PICK=72;
@@ -35,7 +38,8 @@ public class MainActivity extends Activity {
   Window window=getWindow();
   WindowCompat.setDecorFitsSystemWindows(window,false);
   window.setStatusBarColor(Color.TRANSPARENT);
-  window.setNavigationBarColor(Color.TRANSPARENT);
+  window.setNavigationBarColor(Build.VERSION.SDK_INT>=26?Color.TRANSPARENT:Color.BLACK);
+  window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
   if(Build.VERSION.SDK_INT>=29){
    window.setStatusBarContrastEnforced(false);
    window.setNavigationBarContrastEnforced(false);
@@ -46,16 +50,20 @@ public class MainActivity extends Activity {
   web=new WebView(this);
   safeRoot.addView(web,new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT));
   ViewCompat.setOnApplyWindowInsetsListener(safeRoot,(view,insets)->{
-   Insets bars=insets.getInsets(WindowInsetsCompat.Type.systemBars()|WindowInsetsCompat.Type.displayCutout());
-   Insets keyboard=insets.getInsets(WindowInsetsCompat.Type.ime());
-   view.setPadding(Math.max(bars.left,keyboard.left),Math.max(bars.top,keyboard.top),Math.max(bars.right,keyboard.right),Math.max(bars.bottom,keyboard.bottom));
+   applySafeInsets(view,insets);
    return WindowInsetsCompat.CONSUMED;
+  });
+  ViewCompat.setWindowInsetsAnimationCallback(safeRoot,new WindowInsetsAnimationCompat.Callback(WindowInsetsAnimationCompat.Callback.DISPATCH_MODE_STOP){
+   @Override public WindowInsetsCompat onProgress(WindowInsetsCompat insets,List<WindowInsetsAnimationCompat> runningAnimations){
+    applySafeInsets(safeRoot,insets);
+    return insets;
+   }
   });
   setContentView(safeRoot);
   WindowCompat.getInsetsController(window,safeRoot).setAppearanceLightStatusBars(true);
   WindowCompat.getInsetsController(window,safeRoot).setAppearanceLightNavigationBars(true);
   ViewCompat.requestApplyInsets(safeRoot);
-  WebSettings s=web.getSettings();s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);s.setBuiltInZoomControls(true);s.setDisplayZoomControls(false);s.setUserAgentString(s.getUserAgentString()+" BuddyHubAndroid/1.4");
+  WebSettings s=web.getSettings();s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);s.setBuiltInZoomControls(true);s.setDisplayZoomControls(false);s.setUserAgentString(s.getUserAgentString()+" BuddyHubAndroid/1.5");
   web.setWebChromeClient(new WebChromeClient(){
    @Override public boolean onShowFileChooser(WebView w,ValueCallback<Uri[]> cb,FileChooserParams params){if(fileReply!=null)fileReply.onReceiveValue(null);fileReply=cb;try{startActivityForResult(params.createIntent(),PICK);return true;}catch(Exception ex){fileReply=null;cb.onReceiveValue(null);return true;}}
   });
@@ -70,6 +78,13 @@ public class MainActivity extends Activity {
   }
   if(getIntent().hasExtra("notification_page"))openNotification(getIntent());
   else if(state==null||web.restoreState(state)==null)web.loadUrl(HOME);
+ }
+ private void applySafeInsets(View view,WindowInsetsCompat insets){
+  Insets bars=insets.getInsets(WindowInsetsCompat.Type.systemBars()|WindowInsetsCompat.Type.displayCutout());
+  Insets keyboard=insets.getInsets(WindowInsetsCompat.Type.ime());
+  view.setPadding(Math.max(bars.left,keyboard.left),Math.max(bars.top,keyboard.top),Math.max(bars.right,keyboard.right),Math.max(bars.bottom,keyboard.bottom));
+  boolean visible=insets.isVisible(WindowInsetsCompat.Type.ime());
+  if(visible!=imeOpen){imeOpen=visible;if(web!=null)web.post(()->web.evaluateJavascript("window.dispatchEvent(new CustomEvent('buddyhub-keyboard',{detail:"+visible+"}))",null));}
  }
  private void send(JavaScriptReplyProxy r,String id,JSONObject result,String error){
   try{JSONObject o=new JSONObject().put("id",id);if(error==null)o.put("result",result);else o.put("error",error);r.postMessage(o.toString());}catch(Exception ignored){}

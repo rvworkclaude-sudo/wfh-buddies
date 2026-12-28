@@ -256,3 +256,125 @@ input,select,textarea{border-radius:10px}
  .topbar{flex-shrink:0}
  .topbar button,.bottomnav button{touch-action:manipulation}
 }
+
+/* BuddyHub 1.5 — compact, accessible workspace and keyboard-safe messaging. */
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+:root{--bg:#f5f7fb;--line:#e1e6ef;--shadow:0 1px 3px #18253a08;--accent:#5145b9;--accent-dark:#40358e}
+.maincontent{max-width:1440px;gap:18px}
+.panel,.stat{border-radius:15px;box-shadow:var(--shadow)}
+h1,h2,h3,.panelhead h2,.settingsrow strong,.stat-value,.brand strong{overflow-wrap:anywhere}
+.panelhead>div,.profile>div,.usercard>div,.person>div,.chatcontact>span:last-child{min-width:0}
+.panelhead h2{font-size:17px;font-weight:720}
+.settingsrow{gap:12px}
+.settingsrow strong{font-size:14px;line-height:1.35}
+.settingsrow p{font-size:13px;line-height:1.45}
+.account-profile{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 20px 19px}
+.account-identity{flex:1 1 140px}
+.account-profile h2{font-size:16px;line-height:1.35}
+.account-profile p{color:var(--muted);font-size:13px;line-height:1.45}
+.btn.logout-btn{border-color:#eed2d4;color:#a72d3c;background:#fff5f5;font-weight:700;box-shadow:none}
+[data-theme=dark] .btn.logout-btn,[data-theme=midnight] .btn.logout-btn{background:#3a2532;color:#ffb7c3;border-color:#674253}
+.sidebar-logout{width:100%;justify-content:center;margin-top:9px}
+.header-logout{min-height:36px;padding:7px 10px;font-size:12px;white-space:nowrap;flex-shrink:0}
+.header-logout svg{width:16px;height:16px}
+.chat-page .maincontent{min-height:0}
+.chatpanel{min-height:0;min-width:0;grid-template-columns:minmax(180px,250px) minmax(0,1fr)}
+.chatnav{min-width:0;max-height:100%;display:flex;flex-direction:column;overflow:hidden}
+.chatcontacts{overflow:auto;min-height:0;flex:1}
+.chat-tabs{flex:none}
+.chat-tabs button{min-width:0;flex:1;text-align:center}
+.chatcontact{min-width:0}
+.chatcontact strong{overflow-wrap:anywhere}
+.chatmain{min-height:0;min-width:0;height:min(72dvh,680px);display:flex;flex-direction:column}
+.chatheader{flex:none}
+.chatheader .person{flex:1 1 100px;min-width:0}
+.chatheader .person small{font-size:11px;line-height:1.35;white-space:normal}
+.messages{min-height:0;max-height:none;flex:1 1 auto;overscroll-behavior-y:contain;scrollbar-width:thin}
+.message{min-width:0}
+.message-content{max-width:85%;min-width:0}
+.message-meta{gap:4px 9px}
+.message-meta strong,.message-meta small{white-space:normal;overflow-wrap:anywhere}
+.bubble{padding:10px 12px;font-size:14px;line-height:1.5}
+.reactions{flex-wrap:wrap;gap:4px;max-width:100%}
+.composer{flex:none;display:flex;flex-wrap:nowrap;align-items:flex-end;gap:8px;padding:12px}
+.composer textarea{flex:1 1 auto;width:0;min-width:0;max-width:100%;min-height:46px;max-height:100px;resize:none;font-size:15px;line-height:1.4;border-radius:13px;padding:11px 13px}
+.composer .send-message{flex:0 0 auto;min-height:46px;min-width:46px;padding:10px 15px}
+.badgeview{overflow:auto}
+@media screen and (max-width:767px){
+ .maincontent{gap:13px;padding:14px 12px 20px}
+ .topbar{height:56px;min-height:56px;padding-inline:10px;gap:6px}
+ .topbar .breadcrumb strong{font-size:15px;line-height:1.3}
+ .topbar .topactions{gap:5px}
+ .topbar .timezone-switch{font-size:11px;min-height:34px;max-width:62px}
+ .topbar .header-logout{padding:7px 9px;min-height:36px;font-size:11px}
+ .topbar .header-logout svg{width:14px;height:14px}
+ .settings-page .pageheading{display:none}
+ .settings-page .maincontent{gap:13px}
+ .settings-page .panelhead{padding:14px 15px 11px}
+ .settings-page .panelhead h2{font-size:16px}
+ .settings-page .panelhead p{font-size:12px}
+ .settingsrow{padding:13px 15px;gap:9px}
+ .settingsrow p{font-size:12px;line-height:1.45}
+ .settingsrow .btn{min-height:43px;padding:9px 13px;font-size:13px}
+ .settingsrow select{min-height:42px;font-size:14px}
+ .account-profile{padding:7px 15px 14px;gap:10px}
+ .account-profile .account-identity{flex:1 1 90px}
+ .account-profile .btn{min-height:42px;padding:8px 12px;font-size:12px}
+ .pageheading h1{font-size:24px;line-height:1.22}
+ .pageheading p{font-size:13px}
+ .panelhead h2{font-size:16px}
+ .panelhead p{font-size:12px}
+ .stat-caption,.stat-top{line-height:1.35}
+ .stat-value{font-size:clamp(18px,5.1vw,25px)}
+ .btn{font-size:13px}
+ .formgrid .field input,.formgrid .field select,.formgrid .field textarea{font-size:15px}
+ .bottomnav{padding:6px 6px calc(6px + env(safe-area-inset-bottom));min-height:62px}
+ .bottomnav button{min-height:50px;gap:3px;padding:3px 1px}
+ .bottomnav button span{font-size:10px;white-space:normal;line-height:1.15}
+ .chat-page{--chat-nav-height:64px;--chat-top-gap:var(--legacy-top,0px);--chat-bottom-gap:var(--legacy-bottom,0px)}
+ html[data-page=messages],html[data-page=messages] body{height:100%;overflow:hidden}
+ .chat-page .main{height:calc(var(--visible-height,100dvh) - var(--chat-top-gap) - var(--chat-bottom-gap) - var(--chat-nav-height));min-height:0;max-height:100%;padding-bottom:0;overflow:hidden}
+ .chat-page .maincontent{flex:1 1 auto;min-height:0;max-height:100%;overflow:hidden;padding:0;gap:0}
+ .chat-page .maincontent>.local-banner,.chat-page .maincontent>.demo-banner,.chat-page .footer{display:none}
+ .chat-page .chatpanel{width:100%;min-height:0;flex:1 1 auto;display:flex;flex-direction:column;border:0;border-radius:0;overflow:hidden}
+ .chat-page .chatnav{max-height:none;flex:0 0 auto;display:block;border-bottom:1px solid var(--line)}
+ .chat-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:6px 10px}
+ .chat-tabs button{min-height:36px;font-size:11px;padding:6px 2px;white-space:normal;line-height:1.2}
+ .chatcontacts{display:flex;overflow-x:auto;overflow-y:hidden;gap:7px;padding:5px 10px 7px;scrollbar-width:none}
+ .chatcontacts .chatcontact{flex:0 0 auto;width:auto;max-width:175px;min-height:42px;border:1px solid var(--line);border-radius:10px;padding:6px 9px;gap:6px}
+ .chatcontacts .chatcontact strong{font-size:11px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+ .chatcontacts .chatcontact small{display:none}
+ .chatcontacts .chatcontact .avatar,.chatcontacts .chatcontact .channel{width:28px!important;height:28px!important;font-size:11px!important}
+ .chatmain{height:auto;flex:1 1 auto;min-height:0;overflow:hidden}
+ .chatheader{padding:9px 12px;gap:8px;flex-wrap:nowrap}
+ .chatheader .person{flex:1 1 auto;min-width:0;gap:8px}
+ .chatheader .person strong{font-size:14px;line-height:1.3}
+ .chatheader .person small{font-size:10px}
+ .chatheader .btn{min-height:36px;font-size:11px;padding:7px 9px}
+ .messages{min-height:0;max-height:none;flex:1 1 auto;padding:12px;gap:13px}
+ .message{gap:7px}
+ .message-content{max-width:82%}
+ .message-meta{gap:4px;font-size:11px}
+ .message-meta small{font-size:10px}
+ .bubble{font-size:13px;padding:9px 11px;line-height:1.45}
+ .composer{padding:9px 10px;gap:8px;background:var(--panel);flex-wrap:nowrap}
+ .composer textarea{font-size:15px;min-height:44px;line-height:1.35;padding:11px}
+ .composer .send-message{min-height:44px;min-width:46px;padding:10px 13px}
+ .composer .send-message span{display:none}
+ html[data-keyboard=true] .chat-page,html[data-composing=true] .chat-page{--chat-nav-height:0px;--chat-bottom-gap:0px}
+ html[data-keyboard=true] .chat-page .bottomnav,html[data-composing=true] .chat-page .bottomnav{display:none}
+ html[data-keyboard=true] .chat-page .chatnav,html[data-composing=true] .chat-page .chatnav{display:none}
+ html[data-keyboard=true] .chat-page .chatheader .person small,html[data-composing=true] .chat-page .chatheader .person small{display:none}
+ html[data-keyboard=true][data-native-legacy=true][data-page=messages] body::after,html[data-composing=true][data-native-legacy=true][data-page=messages] body::after{display:none}
+ html[data-keyboard=true] .toast,html[data-composing=true][data-page=messages] .toast{bottom:12px}
+ .modal{max-height:calc(var(--visible-height,100dvh) - 18px)}
+ .modalbody{min-height:0;overflow-y:auto}
+}
+@media(max-width:350px){
+ .header-logout svg{display:none}
+ .topbar .header-logout{padding:6px 8px;font-size:11px}
+ .topbar .topactions{gap:4px}
+ .settingsrow,.settings-page .panelhead{padding-inline:12px}
+ .account-profile{padding-inline:12px}
+}
+@media screen and (max-width:767px){html[data-native-legacy=true][data-page=messages] .chat-page .main{padding-bottom:0}}
