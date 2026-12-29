@@ -638,3 +638,94 @@ input,select,textarea,button { max-width:100%; }
  .wk-slot.wk-filled:not(.wk-multiple) .wk-shift{min-height:40px}
  .wk-slot.wk-filled .wk-shift{min-height:28px;padding:2px 3px}
 }
+
+/* Schedule intelligence uses the space under the weekly matrix without changing
+   the calendar's compact, full-width layout. */
+.schedule-page .maincontent{gap:12px}
+.wk-insights{width:100%;min-width:0;border:1px solid var(--line);background:var(--panel);border-radius:15px;box-shadow:var(--shadow)}
+.wki-heading{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 15px;cursor:pointer;min-width:0}
+.wki-heading::-webkit-details-marker{display:none}
+.wki-heading:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;border-radius:12px}
+.wki-heading-text{min-width:0}
+.wki-heading-text h2{font-size:17px;line-height:1.2;margin:0 0 3px;letter-spacing:-.02em}
+.wki-heading-text>span{display:block;color:var(--muted);font-size:11.5px;line-height:1.25}
+.wki-heading-values{margin-left:auto;display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:6px 17px;color:var(--muted);font-size:12px;line-height:1.3;text-align:right}
+.wki-heading-values>span{white-space:nowrap}
+.wki-heading-values b{color:var(--text);font-variant-numeric:tabular-nums;font-size:19px;letter-spacing:-.025em}
+.wki-chevron{color:var(--muted);display:inline-flex;align-items:center;flex:0 0 auto;transform:rotate(90deg);transition:transform .16s ease}
+.wk-insights[open] .wki-chevron{transform:rotate(-90deg)}
+.wki-content{padding:0 12px 12px}
+.wki-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;align-items:stretch}
+.wki-card{background:var(--bg);border:1px solid var(--line);border-radius:11px;min-width:0;padding:13px 12px 12px;display:flex;flex-direction:column;gap:9px}
+.wki-card-title{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:2px 8px;min-width:0;margin-bottom:1px}
+.wki-card-title h3{font-size:14px;line-height:1.2;margin:0;letter-spacing:-.015em;min-width:0}
+.wki-card-title>span{color:var(--muted);font-size:11px;line-height:1.15}
+.wki-person,.wki-campaign{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 8px;align-items:center;min-width:0}
+.wki-person-name{display:flex;align-items:center;gap:7px;min-width:0}
+.wki-person-name>div{min-width:0;flex:1}
+.wki-person-name strong{font-size:12px;line-height:1.2;display:block;overflow-wrap:break-word}
+.wki-person-name small{font-size:10.5px;line-height:1.2;display:block;color:var(--muted);margin-top:2px}
+.wki-person-name .avatar{flex:0 0 auto}
+.wki-hours{font-size:14px;line-height:1.1;color:var(--text);font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right}
+.wki-meter{grid-column:1/-1;display:block;height:4px;background:var(--line);border-radius:99px;overflow:hidden;min-width:0}
+.wki-meter>span{display:block;height:100%;border-radius:99px}
+.wki-campaign{gap:4px 8px}
+.wki-campaign-name{display:flex;align-items:center;gap:6px;font-size:12px;min-width:0;font-weight:650;line-height:1.2}
+.wki-campaign-name>span:last-child{min-width:0;overflow-wrap:break-word}
+.wki-dot{width:9px;height:9px;border-radius:50%;flex:0 0 9px}
+.wki-staff-chart{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;align-items:end;min-height:110px;margin-top:3px}
+.wki-staff-day{display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0;color:var(--muted);font-size:10.5px;font-weight:600;line-height:1.2}
+.wki-staff-day strong{font-size:14px;color:var(--text);font-variant-numeric:tabular-nums}
+.wki-staff-track{height:72px;width:75%;max-width:28px;display:flex;align-items:flex-end;border-radius:6px;background:var(--line);overflow:hidden}
+.wki-staff-track>span{display:block;background:var(--accent);width:100%;border-radius:6px 6px 0 0;min-height:0}
+.wki-current .wki-staff-track>span{background:var(--accent-dark)}
+.wki-staff-day.wki-current>span{color:var(--accent);font-weight:750}
+.wki-coverage-footer{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;border-top:1px solid var(--line);padding-top:10px;margin-top:auto}
+.wki-coverage-footer>div{min-width:0;display:flex;flex-direction:column;gap:3px}
+.wki-coverage-footer>div+div{padding-left:9px;border-left:1px solid var(--line)}
+.wki-coverage-footer b{font-size:19px;line-height:1.1;font-variant-numeric:tabular-nums}
+.wki-coverage-footer span{font-size:10.5px;color:var(--muted);line-height:1.2;overflow-wrap:break-word}
+.wki-review{margin-top:10px;display:flex;align-items:center;gap:9px;min-width:0;padding:9px 11px;border:1px solid var(--line);border-radius:9px;background:var(--bg)}
+.wki-review-icon{display:flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:7px;flex:0 0 auto;background:var(--soft);color:var(--accent)}
+.wki-review>div{flex:1;min-width:0}
+.wki-review strong{font-size:12px;line-height:1.25;display:block}
+.wki-review p{font-size:11.5px;line-height:1.35;margin:2px 0 0;color:var(--muted);overflow-wrap:break-word}
+.wki-review .btn{flex:0 0 auto;min-height:34px;font-size:12px;padding:6px 9px}
+.wki-review-reason{font-weight:650;color:var(--accent)!important}
+@media(min-width:1450px){
+ .wki-content{padding:0 15px 15px}
+ .wki-card{padding:14px 15px;gap:10px}
+ .wki-card-title h3{font-size:15px}
+ .wki-person-name strong,.wki-campaign-name{font-size:13px}
+ .wki-staff-chart{min-height:125px}
+ .wki-staff-track{height:90px}
+}
+@media(max-width:1099px){
+ .wki-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .wki-coverage{grid-column:1/-1}
+ .wki-coverage-footer{margin-top:5px}
+}
+@media(max-width:767px){
+ .schedule-page .maincontent{gap:8px}
+ .wk-insights{border-radius:11px}
+ .wki-heading{padding:10px;gap:7px;flex-wrap:wrap}
+ .wki-heading-text h2{font-size:14px}
+ .wki-heading-text>span{font-size:10px}
+ .wki-heading-values{gap:3px 7px;font-size:10px;flex-direction:column;align-items:flex-end}
+ .wki-heading-values b{font-size:14px}
+ .wki-chevron{width:15px}
+ .wki-content{padding:0 8px 8px}
+ .wki-grid{grid-template-columns: minmax(0,1fr);gap:8px}
+ .wki-coverage{grid-column:auto}
+ .wki-card{padding:11px 10px;gap:9px}
+ .wki-card-title h3{font-size:14px}
+ .wki-staff-chart{min-height:95px}
+ .wki-staff-track{height:65px}
+ .wki-review{padding:8px;gap:6px}
+ .wki-review .btn{min-height:40px;font-size:11px}
+}
+@media(max-width:359px){
+ .wki-heading-text>span{max-width:140px}
+ .wki-heading-values b{font-size:13px}
+ .wki-review-icon{display:none}
+}
