@@ -154,7 +154,7 @@ input,select,textarea{border-radius:10px}
 .topbar{box-shadow:0 1px 8px #10254207}
 .tablewrap{min-width:0}
 .auth-shell{background:#f4f6fa}
-.auth-intro{background:linear-gradient(145deg,#211b43,#373075 75%,#5145b9)}
+.auth-intro{background:linear-gradient(145deg,#241d54,#3730a3 72%,#6554cb)}
 .auth-main{background:radial-gradient(ellipse at 70% 6%,#eae7ff 0%,#f4f6fa 58%)}
 .auth-card{border-radius:26px;padding:40px;box-shadow:0 20px 70px #2e275018;border:1px solid #e0e4ef}
 .auth-card h1{font-size:32px;font-weight:760;letter-spacing:-1.2px}
@@ -785,23 +785,23 @@ input,select,textarea,button { max-width:100%; }
 /* Unified appearance palette. Root-qualified theme rules outrank older
    layout defaults. Every interactive surface shares the same semantic colors. */
 :root{
- --bg:#f5f7fb;--panel:#fff;--sidebar:#fff;--text:#18253a;--muted:#53637a;--line:#e1e6ef;
- --accent:#5145b9;--accent-dark:#40358e;--accent-hover:#342975;--soft:#edeaff;--surface-2:#eef1f6;
+ --bg:#f7f6fc;--panel:#fff;--sidebar:#fff;--text:#1e2038;--muted:#57576e;--line:#e6e2f1;
+ --accent:#6554cb;--accent-dark:#3730a3;--accent-hover:#4338b8;--soft:#f3f0ff;--surface-2:#efedf7;
  --green:#126d58;--red:#ab354e;--amber:#87560c;--blue:#285c9e;
  --neutral-bg:#eef1f5;--green-bg:#dff4ea;--red-bg:#fce7ed;--amber-bg:#fff1dc;--blue-bg:#e6f1ff;
- --green-line:#b9e3d5;--red-line:#efc6d0;--amber-line:#eed5a7;--accent-line:#d8d0f7;
- --field-bg:var(--panel);--bar:#b5a7ee;--focus:#6556cd;--toast-bg:#19263b;--toast-text:#f7f9fc;
- --auth-bg:var(--bg);--auth-field:#f8f9fc;--clock-bg:linear-gradient(150deg,#312665,#5145b9 70%,#6557c7);
+ --green-line:#b9e3d5;--red-line:#efc6d0;--amber-line:#eed5a7;--accent-line:#dcd5fa;
+ --field-bg:var(--panel);--bar:#a99cf5;--focus:#6554cb;--toast-bg:#19263b;--toast-text:#f7f9fc;
+ --auth-bg:var(--bg);--auth-field:#f8f7fc;--clock-bg:linear-gradient(150deg,#302878,#3730a3 60%,#6554cb);
  color-scheme:light
 }
 :root[data-theme="dark"],:root[data-theme="midnight"]{
  --bg:#10141c;--panel:#1b2230;--sidebar:#151b26;--surface-2:#232c3c;--text:#f1f4fa;--muted:#aebbd0;--line:#38465a;
- --accent:#b8a9ff;--accent-dark:#5642b4;--accent-hover:#6551c6;--soft:#302949;--shadow:0 1px 4px #0002;
+ --accent:#c0b4ff;--accent-dark:#5241bf;--accent-hover:#5b49c4;--soft:#312a4b;--shadow:0 1px 4px #0002;
  --green:#79ddb5;--red:#ff9cae;--amber:#f6ca80;--blue:#91bfff;
  --neutral-bg:#2c374a;--green-bg:#193c34;--red-bg:#432633;--amber-bg:#403221;--blue-bg:#233a57;
  --green-line:#346654;--red-line:#704352;--amber-line:#745a32;--accent-line:#544673;
- --field-bg:#181e2a;--bar:#8f7de0;--focus:#c4b7ff;--toast-bg:#2a3547;--toast-text:#f1f4fa;
- --auth-bg:var(--bg);--auth-field:var(--field-bg);--clock-bg:linear-gradient(150deg,#28233e,#3a2e68 68%,#443578);
+ --field-bg:#181e2a;--bar:#a99cf5;--focus:#c0b4ff;--toast-bg:#2a3547;--toast-text:#f1f4fa;
+ --auth-bg:var(--bg);--auth-field:var(--field-bg);--clock-bg:linear-gradient(150deg,#242035,#373076 68%,#493b9c);
  color-scheme:dark
 }
 :root[data-theme="midnight"]{--bg:#0b1221;--panel:#142039;--sidebar:#0e192c;--surface-2:#1b2a44;--line:#34445e;--field-bg:#111b30;--soft:#2b2b4d}
@@ -906,3 +906,9 @@ input[type=checkbox],input[type=radio]{accent-color:var(--accent-dark)}
 /* Keep the keyboard-selected schedule cell clearly visible in all themes. */
 .wk-slot[data-selected="true"]{outline:2px solid var(--accent);outline-offset:-2px}.wk-key-hint{font-size:11px;color:var(--muted)}
 @media(pointer:coarse){.wk-key-hint{display:none}}
+
+/* Signature Purple · coordinated branding (status and campaign colors unchanged). */
+.bar.current,.bar:hover{background:var(--accent-dark)}
+.auth-intro .brand strong span{color:#a99cf5}
+.auth-intro .brand small,.auth-eyebrow{color:#e1dbff}
+.auth-intro .brandmark{box-shadow:0 5px 17px #16103d40}

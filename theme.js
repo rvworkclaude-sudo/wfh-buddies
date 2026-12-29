@@ -3,7 +3,7 @@
 (()=>{
  const names=["Light","Dark","Midnight","Ocean","Paper","Auto"];
  const key="buddyhub-appearance-v1:"+new URL("./",location.href).pathname;
- const colors={light:"#f5f7fb",dark:"#10141c",midnight:"#0b1221",ocean:"#eef7f9",paper:"#f6f2e9"};
+ const colors={light:"#f7f6fc",dark:"#10141c",midnight:"#0b1221",ocean:"#eef7f9",paper:"#f6f2e9"};
  const media=typeof matchMedia==="function"?matchMedia("(prefers-color-scheme: dark)"):null;
  const normalize=value=>names.find(n=>n.toLowerCase()===String(value??"").toLowerCase())||null;
  let stored=null,current="Light";
