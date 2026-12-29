@@ -2,7 +2,7 @@
 (function(global){
 "use strict";
 const VERSION=1, STORAGE_KEY="buddyhub-offline-v1:"+((global.location&&new URL("./",global.location.href).pathname)||"/"), PREVIOUS_KEY=STORAGE_KEY+"-previous", TZ="Asia/Manila";
-const id=()=>global.crypto?.randomUUID?.()||Date.now().toString(36)+"-"+Math.random().toString(36).slice(2);
+const id=()=>crypto.randomUUID()||Date.now().toString(36)+"-"+Math.random().toString(36).slice(2);
 const iso=()=>new Date().toISOString();
 const dateFmt=new Intl.DateTimeFormat("en-CA",{timeZone:TZ,year:"numeric",month:"2-digit",day:"2-digit"});
 const dateKey=(d=new Date())=>dateFmt.format(new Date(d));
