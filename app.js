@@ -392,9 +392,14 @@ function scheduleTimeMarkup(s){
 }
 function scheduleShiftLabel(s){return s.kind==="work"?campName(s.campaignId):s.kind==="off"?"Day off":s.kind==="leave"?"Leave":formatMode(s.kind)}
 function scheduleCell(b,d){
- const shifts=scheduleShifts(b.id,d),first=shifts[0],label=first?scheduleShiftLabel(first):"",short=label.replace(/^Project\s+/i,""),details=shifts.map(s=>scheduleShiftLabel(s)+(s.kind==="work"?" "+displayShift(s):"")).join("; "),aria=b.name+", "+C.fmtDate(d)+": "+(details||"No shift; add shift");
- if(!first)return '<button type="button" class="wk-slot wk-empty" data-action="edit-shift" data-buddy="'+E(b.id)+'" data-date="'+E(d)+'" title="'+E(aria)+'" aria-label="'+E(aria)+'">'+icon("plus",15)+'</button>';
- return '<button type="button" class="wk-slot wk-filled '+(first.kind==="work"?"":"wk-off")+(shifts.length>1?" wk-multiple":"")+'" style="--wk-color:'+safeColor(camp(first.campaignId)?.color)+'" data-action="schedule-day" data-buddy="'+E(b.id)+'" data-date="'+E(d)+'" title="'+E(aria)+'" aria-label="'+E(aria)+'"><span class="wk-summary"><span class="wk-camp">'+E(short)+'</span>'+(shifts.length>1?'<span class="wk-more">+'+(shifts.length-1)+'<span class="wk-extra-text"> more</span></span>':"")+'</span>'+scheduleTimeMarkup(first)+'</button>';
+ const shifts=scheduleShifts(b.id,d),details=shifts.map(s=>scheduleShiftLabel(s)+(s.kind==="work"?" "+displayShift(s):"")).join("; "),aria=b.name+", "+C.fmtDate(d)+": "+(details||"No shift; add shift");
+ if(!shifts.length)return '<button type="button" class="wk-slot wk-empty" data-action="edit-shift" data-buddy="'+E(b.id)+'" data-date="'+E(d)+'" title="'+E(aria)+'" aria-label="'+E(aria)+'">'+icon("plus",15)+'</button>';
+ // The overview shows every shift, separately colored and labeled. All shifts remain editable in the day dialog.
+ const items=shifts.map(s=>{
+  const short=scheduleShiftLabel(s).replace(/^Project\s+/i,""),kind=s.kind==="work"?"wk-work":"wk-nonwork";
+  return '<span class="wk-shift '+kind+'" style="--wk-color:'+safeColor(camp(s.campaignId)?.color)+'" data-shift-id="'+E(s.id)+'"><span class="wk-camp">'+E(short)+'</span>'+scheduleTimeMarkup(s)+'</span>';
+ }).join("");
+ return '<button type="button" class="wk-slot wk-filled'+(shifts.length>1?" wk-multiple":"")+'" data-action="schedule-day" data-buddy="'+E(b.id)+'" data-date="'+E(d)+'" title="'+E(aria)+'" aria-label="'+E(aria)+'">'+items+'</button>';
 }
 function scheduleDayHeading(d){return '<span class="wk-dayname">'+E(C.weekday(d))+'</span><span class="wk-daydate">'+E(C.shortDate(d))+'</span>'}
 function scheduleDay(bid,d){
