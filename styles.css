@@ -743,3 +743,40 @@ input,select,textarea,button { max-width:100%; }
 .portal-conversation{max-height:520px;overflow:auto;padding:8px 16px}
 .portal-message{padding:12px 0;border-bottom:1px solid var(--line)}.portal-message:last-child{border-bottom:0}.portal-message-body{margin:8px 0 0 44px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}
 @media(max-width:720px){.portal-toolbar{padding:12px;gap:12px}.portal-toolbar .field{width:100%;min-width:0}.portal-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}.portal-tab{justify-content:flex-start;padding:9px 10px}.portal-content .pageheading{margin-top:8px}.portal-message-body{margin-left:0}.portal-conversation{padding:8px 12px}}
+
+/* Attendance on each campaign card: retain the campaign tint/left border. */
+.wk-att-legend{display:flex;flex-wrap:wrap;gap:5px 12px;align-items:center;padding:7px 14px;border-bottom:1px solid var(--line);font-size:11px}
+.wk-att-sync{color:var(--muted);font-size:10.5px;margin-left:auto}
+.wk-att{display:flex;flex-direction:column;align-items:flex-start;gap:3px;min-width:0;max-width:100%;width:100%;border-top:1px solid var(--line);padding-top:3px;margin-top:1px}
+.wk-att-state{display:inline-flex;align-items:flex-start;gap:4px;max-width:100%;min-width:0;font-weight:700;font-size:10px;line-height:1.2;white-space:normal;overflow-wrap:anywhere;color:var(--muted)}
+.wk-att-dot{width:7px;height:7px;flex:0 0 7px;border-radius:50%;background:currentColor;margin-top:2px}
+.wk-att-success{color:var(--green)}.wk-att-warning{color:var(--amber)}.wk-att-danger{color:var(--red)}.wk-att-active{color:#2d65b5}.wk-att-neutral{color:var(--muted)}
+[data-theme="dark"] .wk-att-active,[data-theme="midnight"] .wk-att-active{color:#7db4ff}
+[data-theme="dark"] .wk-att-success,[data-theme="midnight"] .wk-att-success{color:#72d5b4}
+[data-theme="dark"] .wk-att-warning,[data-theme="midnight"] .wk-att-warning{color:#ffd07b}
+[data-theme="dark"] .wk-att-danger,[data-theme="midnight"] .wk-att-danger{color:#ff9aaf}
+@media(prefers-color-scheme:dark){[data-theme="auto"] .wk-att-active{color:#7db4ff}[data-theme="auto"] .wk-att-success{color:#72d5b4}[data-theme="auto"] .wk-att-warning{color:#ffd07b}[data-theme="auto"] .wk-att-danger{color:#ff9aaf}}
+.wk-att-short{display:none}
+.wk-att-times{display:flex;flex-wrap:wrap;gap:2px 5px;font-weight:600;line-height:1.18;font-size:10px;color:var(--text);font-variant-numeric:tabular-nums;min-width:0;max-width:100%}
+.wk-att-times>span{white-space:normal;max-width:100%;overflow-wrap:anywhere}.wk-att-times b{font-weight:650;color:var(--muted)}
+.wk-att-count,.wk-unscheduled-label{color:var(--muted);font-size:10px;line-height:1.15}
+.wk-unscheduled{border-style:dashed}
+.wk-detail-item{align-items:flex-start}
+.wk-detail-attendance{margin-top:8px;display:grid;gap:7px}
+.wk-detail-attendance .wk-att-state{font-size:12px}
+.wk-detail-attendance p{font-size:12px;line-height:1.4;color:var(--muted);margin:0;overflow-wrap:anywhere}
+.wk-detail-hours{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;color:var(--muted)}
+.wk-detail-hours b{color:var(--text)}
+.wk-punch-list{display:grid;gap:5px}
+.wk-punch-line{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;padding:7px 8px;border:1px solid var(--line);border-radius:7px;background:var(--bg);font-size:11px;line-height:1.4}
+.wk-punch-line>div:first-child{min-width:0;display:grid;gap:3px}.wk-punch-line span{overflow-wrap:anywhere}
+.wk-punch-line>div:last-child{max-width:40%;text-align:right;overflow-wrap:anywhere;font-weight:650}
+@media(max-width:1099px){
+ .wk-att-legend{padding:5px 8px;gap:4px 8px}
+ .wk-att-short{display:inline}.wk-att-long{display:none}
+ .wk-att-times{display:grid;grid-template-columns:minmax(0,1fr);gap:1px}
+ .wk-att-state{font-size:10px;gap:3px}.wk-att-dot{width:6px;height:6px;flex-basis:6px}
+ .wk-att-sync{margin-left:0}
+ .wk-detail-attendance .wk-att-long{display:inline}.wk-detail-attendance .wk-att-short{display:none}
+}
+@media(max-width:359px){.wk-att-times,.wk-att-state,.wk-att-count,.wk-unscheduled-label{font-size:9px}.wk-att-state{gap:2px}}

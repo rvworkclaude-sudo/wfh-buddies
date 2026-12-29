@@ -395,22 +395,119 @@ function scheduleTimeMarkup(s){
  return '<span class="wk-time"><span>'+t(ts[0])+'</span><span class="wk-dash">–</span><span>'+t(ts[1])+'</span></span>';
 }
 function scheduleShiftLabel(s){return s.kind==="work"?campName(s.campaignId):s.kind==="off"?"Day off":s.kind==="leave"?"Leave":formatMode(s.kind)}
-function scheduleCell(b,d){
- const shifts=scheduleShifts(b.id,d),details=shifts.map(s=>scheduleShiftLabel(s)+(s.kind==="work"?" "+displayShift(s):"")).join("; "),aria=b.name+", "+C.fmtDate(d)+": "+(details||"No shift; add shift");
- if(!shifts.length)return '<button type="button" class="wk-slot wk-empty" data-action="edit-shift" data-buddy="'+E(b.id)+'" data-date="'+E(d)+'" title="'+E(aria)+'" aria-label="'+E(aria)+'">'+icon("plus",15)+'</button>';
- // The overview shows every shift, separately colored and labeled. All shifts remain editable in the day dialog.
+// Use the stored Eastern work date, not the local display date. Every record
+// is matched only to its Buddy + campaign + work date, and never counted twice.
+const attendanceGraceMs=5*60*1000;
+function attendanceSpan(s){
+ try{const span=C.shiftSpan(s);return span.every(Number.isFinite)&&span[1]>span[0]?span:null}catch{return null}
+}
+function attendancePunchTimes(p){
+ const start=p.in?+new Date(p.in):NaN,end=p.out?+new Date(p.out):null;
+ return {start,end,valid:Number.isFinite(start)&&(end===null||Number.isFinite(end)&&end>=start)};
+}
+function scheduleAttendance(bid,d,shifts=scheduleShifts(bid,d),now=Date.now(),dayPunches){
+ const byShift=new Map(shifts.map(s=>[s.id,{shift:s,span:s.kind==="work"?attendanceSpan(s):null,punches:[],shared:false}]));
+ const extra=new Map(),records=(dayPunches||state.punches.filter(p=>p.buddyId===bid&&p.date===d)).filter(p=>p.buddyId===bid&&p.date===d);
+ const addExtra=p=>{const arr=extra.get(p.campaignId)||[];arr.push(p);extra.set(p.campaignId,arr)};
+ for(const p of records){
+  const candidates=[...byShift.values()].filter(x=>x.shift.kind==="work"&&x.shift.campaignId===p.campaignId);
+  if(!candidates.length){addExtra(p);continue}
+  if(candidates.length===1){candidates[0].punches.push(p);continue}
+  const t=attendancePunchTimes(p);
+  if(!t.valid){addExtra(p);continue}
+  // Legacy missing clock-outs are not active sessions. Do not extend them
+  // into later shifts. An active punch is considered only through "now".
+  const end=t.end??(p.legacyMissingOut?t.start:Math.max(t.start,now));
+  const matches=candidates.filter(x=>x.span&&(t.start>=x.span[0]&&t.start<x.span[1]||Math.min(end,x.span[1])>Math.max(t.start,x.span[0])));
+  if(!matches.length){addExtra(p);continue}
+  // Prefer the interval containing the actual clock-in, then greatest overlap.
+  // If a record spans more than one shift, show a review marker on every
+  // affected shift, with the actual punch displayed only on its primary shift.
+  const overlap=x=>Math.max(0,Math.min(end,x.span[1])-Math.max(t.start,x.span[0]));
+  const inside=x=>Number(t.start>=x.span[0]&&t.start<x.span[1]);
+  matches.sort((x,y)=>inside(y)-inside(x)||overlap(y)-overlap(x)||x.span[0]-y.span[0]||x.shift.id.localeCompare(y.shift.id));
+  matches[0].punches.push(p);
+  if(matches.length>1)for(const x of matches)x.shared=true;
+ }
+ return {byShift,extra,records};
+}
+function attendanceStatus(entry,now=Date.now()){
+ const {shift,span,punches,shared}=entry,ordered=punches.slice().sort((a,b)=>+new Date(a.in)-+new Date(b.in));
+ const valid=ordered.filter(p=>attendancePunchTimes(p).valid),complete=valid.filter(p=>p.out&&!p.legacyMissingOut),incomplete=valid.filter(p=>!p.out||p.legacyMissingOut);
+ const first=valid[0]?.in||null,last=complete.length===valid.length&&valid.length?complete.reduce((a,p)=>+new Date(a.out)>+new Date(p.out)?a:p).out:null;
+ const late=!!(span&&first&&+new Date(first)>span[0]+attendanceGraceMs);
+ const flags={first,last,count:ordered.length,late};
+ const result=(code,label,short,tone,detail="")=>({...flags,code,label,short,tone,detail});
+ if(shared)return result("review","Shared record · review","Shared log","warning","One attendance record overlaps multiple shifts in this campaign. Open the day to inspect it; the record is shown only once.");
+ if(shift&&shift.kind!=="work")return result("off","No work scheduled","Off","neutral");
+ if(shift&&!span)return result("review","Invalid schedule time","Review","warning","Scheduled time could not be resolved.");
+ if(valid.length!==ordered.length||valid.some(p=>+new Date(p.in)>now||p.out&&+new Date(p.out)>now))return result("review","Check attendance time","Review","warning","An attendance timestamp is invalid or later than the current time.");
+ if(!ordered.length){
+  if(!shift)return result("review","Unmatched record","Review","warning");
+  if(now<span[0])return result("upcoming","Upcoming","Upcoming","neutral");
+  if(now<=span[0]+attendanceGraceMs)return result("waiting","Awaiting clock-in","Waiting","neutral");
+  return result("no-in","No clock-in","No in","danger","No matching clock-in after the five-minute grace period.");
+ }
+ if(incomplete.some(p=>p.legacyMissingOut))return result("missing-out","Missing clock-out","No out","warning","Imported record is missing its clock-out; it is not an active session.");
+ if(incomplete.length){
+  if(span&&now>=span[1])return result("missing-out","Missing clock-out","No out","warning","The scheduled end passed; the clock-in remains open.");
+  return result("active",late?"On the clock · late":"On the clock",late?"Active · late":"Active","active");
+ }
+ if(span&&valid.some(p=>+new Date(p.in)>=span[1]||+new Date(p.out)<=span[0]))return result("review","Outside scheduled time","Review","warning","Recorded attendance falls outside the scheduled interval.");
+ return result("complete",late?"Completed · late":"Completed",late?"Done · late":"Done",late?"warning":"success");
+}
+function attendanceTime(value,d){
+ if(!value)return "—";
+ try{
+  const parts=Object.fromEntries(new Intl.DateTimeFormat("en-GB",{timeZone:displayZone,year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(new Date(value)).map(p=>[p.type,p.value]));
+  const off=Math.round((Date.parse(parts.year+"-"+parts.month+"-"+parts.day+"T00:00:00Z")-Date.parse(d+"T00:00:00Z"))/86400000);
+  return parts.hour+":"+parts.minute+(off?(off>0?"+":"")+off:"");
+ }catch{return "—"}
+}
+function attendanceBadge(a){return '<span class="wk-att-state wk-att-'+E(a.tone)+'" title="'+E(a.label)+'"><span class="wk-att-dot" aria-hidden="true"></span><span class="wk-att-long">'+E(a.label)+'</span><span class="wk-att-short" aria-hidden="true">'+E(a.short)+'</span></span>'}
+function attendanceMarkup(a,d){
+ const times=a.count?'<span class="wk-att-times"><span><b>In</b> '+E(attendanceTime(a.first,d))+'</span><span><b>Out</b> '+E(attendanceTime(a.last,d))+'</span></span>':"";
+ return '<span class="wk-att" data-attendance="'+E(a.code)+'">'+attendanceBadge(a)+times+(a.count>1?'<span class="wk-att-count">'+a.count+' records</span>':"")+'</span>';
+}
+function scheduleCell(b,d,now=Date.now(),dayPunches){
+ const shifts=scheduleShifts(b.id,d),attendance=scheduleAttendance(b.id,d,shifts,now,dayPunches);
+ const descriptions=shifts.map(s=>{const a=s.kind==="work"?attendanceStatus(attendance.byShift.get(s.id),now):null;return scheduleShiftLabel(s)+(s.kind==="work"?" "+displayShift(s)+", "+a.label+(a.count?", in "+attendanceTime(a.first,d)+", out "+attendanceTime(a.last,d):""):"")});
+ for(const [cid,punches] of attendance.extra){const a=attendanceStatus({shift:null,span:null,punches,shared:false},now);descriptions.push(campName(cid)+", no matching scheduled shift, "+a.label+", in "+attendanceTime(a.first,d)+", out "+attendanceTime(a.last,d))}
+ const aria=b.name+", "+C.fmtDate(d)+": "+(descriptions.join("; ")||"No shift; add shift");
+ if(!shifts.length&&!attendance.extra.size)return '<button type="button" class="wk-slot wk-empty" data-action="edit-shift" data-buddy="'+E(b.id)+'" data-date="'+E(d)+'" title="'+E(aria)+'" aria-label="'+E(aria)+'">'+icon("plus",15)+'</button>';
+ // Each campaign card remains separate; an unmatched punch is visible even
+ // if no shift was scheduled. The day dialog shows the original time records.
  const items=shifts.map(s=>{
   const short=scheduleShiftLabel(s).replace(/^Project\s+/i,""),kind=s.kind==="work"?"wk-work":"wk-nonwork";
-  return '<span class="wk-shift '+kind+'" style="--wk-color:'+safeColor(camp(s.campaignId)?.color)+'" data-shift-id="'+E(s.id)+'"><span class="wk-camp">'+E(short)+'</span>'+scheduleTimeMarkup(s)+'</span>';
+  const a=s.kind==="work"?attendanceStatus(attendance.byShift.get(s.id),now):null;
+  return '<span class="wk-shift '+kind+'" style="--wk-color:'+safeColor(camp(s.campaignId)?.color)+'" data-shift-id="'+E(s.id)+'"><span class="wk-camp">'+E(short)+'</span>'+scheduleTimeMarkup(s)+(a?attendanceMarkup(a,d):"")+'</span>';
+ }).join("")+[...attendance.extra].map(([cid,punches])=>{
+  const a=attendanceStatus({shift:null,span:null,punches,shared:false},now);
+  return '<span class="wk-shift wk-unscheduled" style="--wk-color:'+safeColor(camp(cid)?.color)+'"><span class="wk-camp">'+E(campName(cid).replace(/^Project\s+/i,""))+'</span><span class="wk-unscheduled-label">Unscheduled</span>'+attendanceMarkup(a,d)+'</span>';
  }).join("");
- return '<button type="button" class="wk-slot wk-filled'+(shifts.length>1?" wk-multiple":"")+'" data-action="schedule-day" data-buddy="'+E(b.id)+'" data-date="'+E(d)+'" title="'+E(aria)+'" aria-label="'+E(aria)+'">'+items+'</button>';
+ return '<button type="button" class="wk-slot wk-filled'+(shifts.length+attendance.extra.size>1?" wk-multiple":"")+'" data-action="schedule-day" data-buddy="'+E(b.id)+'" data-date="'+E(d)+'" title="'+E(aria)+'" aria-label="'+E(aria)+'">'+items+'</button>';
 }
 function scheduleDayHeading(d){return '<span class="wk-dayname">'+E(C.weekday(d))+'</span><span class="wk-daydate">'+E(C.shortDate(d))+'</span>'}
+function attendanceDuration(punches){
+ const intervals=punches.filter(p=>p.out&&!p.legacyMissingOut&&attendancePunchTimes(p).valid).map(p=>[+new Date(p.in),+new Date(p.out)]).sort((a,b)=>a[0]-b[0]);
+ let ms=0,start=null,end=null;
+ for(const [a,z] of intervals){if(start===null){start=a;end=z}else if(a<=end)end=Math.max(end,z);else{ms+=end-start;start=a;end=z}}
+ return (ms+(start===null?0:end-start))/3600000;
+}
+function attendanceDetails(entry,d,now){
+ const a=attendanceStatus(entry,now),ps=entry.punches.slice().sort((x,y)=>+new Date(x.in)-+new Date(y.in));
+ const duration=entry.span?'<span>Scheduled <b>'+E(wkHours((entry.span[1]-entry.span[0])/3600000))+'</b></span>':"";
+ const recorded='<span>Closed-record duration <b>'+E(wkHours(attendanceDuration(ps)))+'</b></span>';
+ return '<div class="wk-detail-attendance">'+attendanceBadge(a)+(a.detail?'<p>'+E(a.detail)+'</p>':"")+'<div class="wk-detail-hours">'+duration+recorded+'</div>'+
+ (ps.length?'<div class="wk-punch-list">'+ps.map(p=>{const t=attendancePunchTimes(p);return '<div class="wk-punch-line"><div><span><b>In</b> '+displayTime(p.in)+'</span><span><b>Out</b> '+(p.legacyMissingOut?"Missing":p.out?displayTime(p.out):"Not recorded")+'</span></div><div>'+E(t.valid&&t.end!==null&&!p.legacyMissingOut?wkHours((t.end-t.start)/3600000):p.legacyMissingOut?"Imported · review":"Open")+'</div></div>'}).join("")+'</div>':'<p>No separate attendance record matched to this shift.</p>')+'</div>';
+}
 function scheduleDay(bid,d){
  const b=buddy(bid);C.assert(manager()&&b&&C.validDate(d),"Choose a Buddy and date.");
- const shifts=scheduleShifts(bid,d);
- dialog("Daily schedule",'<div class="wk-detail-header">'+person(bid)+'<p>'+E(C.fmtDate(d))+' · Work date ET · '+E(zoneLabel())+'</p></div>'+
- (shifts.length?'<div class="wk-detail-list">'+shifts.map(s=>'<div class="wk-detail-item"><div><strong>'+E(scheduleShiftLabel(s))+'</strong><small>'+E(s.kind==="work"?displayShift(s):"No work scheduled")+'</small></div>'+btn("Edit","edit-shift","edit","secondary",{id:s.id})+'</div>').join("")+'</div>':empty("No shifts scheduled"))+
+ const shifts=scheduleShifts(bid,d),now=Date.now(),{byShift,extra}=scheduleAttendance(bid,d,shifts,now);
+ const scheduled=shifts.map(s=>'<div class="wk-detail-item"><div><strong>'+E(scheduleShiftLabel(s))+'</strong><small>'+E(s.kind==="work"?displayShift(s):"No work scheduled")+'</small>'+(s.kind==="work"?attendanceDetails(byShift.get(s.id),d,now):"")+'</div>'+btn("Edit","edit-shift","edit","secondary",{id:s.id})+'</div>').join("");
+ const unmatched=[...extra].map(([cid,punches])=>'<div class="wk-detail-item"><div><strong>'+E(campName(cid))+'</strong><small>Unscheduled / unmatched attendance</small>'+attendanceDetails({shift:null,span:null,punches,shared:false},d,now)+'</div></div>').join("");
+ dialog("Daily schedule & attendance",'<div class="wk-detail-header">'+person(bid)+'<p>'+E(C.fmtDate(d))+' · Work date ET · '+E(zoneLabel())+'</p><p>Attendance is based on synced records. Closed-record durations are actual elapsed time, not payable hours.</p></div>'+
+ (scheduled||unmatched?'<div class="wk-detail-list">'+scheduled+unmatched+'</div>':empty("No shifts or attendance recorded"))+
  '<div class="wk-detail-actions">'+btn("Add shift","edit-shift","plus","primary",{buddy:bid,date:d})+'</div>',null);
 }
 function scheduleOptions(){
@@ -478,16 +575,22 @@ function scheduleInsights(team,days){
  const review=v.issues.length?'<div class="wki-review"><span class="wki-review-icon">'+icon("alert",18)+'</span><div><strong>Schedule review</strong><p>'+E(reviewParts.join(" · "))+'</p></div>'+btn("Review","schedule-review","chevron","secondary")+'</div>':'';
  return '<details class="wk-insights" id="wk-insights" '+(open?"open":"")+'><summary class="wki-heading"><div class="wki-heading-text"><h2>Week at a glance</h2><span>Scheduled durations, not payroll hours</span></div><div class="wki-heading-values"><span><b>'+E(wkHours(v.hours))+'</b> planned</span><span><b>'+v.workShifts+'</b> work shifts</span></div><span class="wki-chevron">'+icon("chevron",18)+'</span></summary><div class="wki-content"><div class="wki-grid"><article class="wki-card"><div class="wki-card-title"><h3>Buddy workload</h3><span>Planned hours</span></div>'+people+'</article><article class="wki-card"><div class="wki-card-title"><h3>Campaign allocation</h3><span>Planned hours</span></div>'+(campaigns||'<p class="muted">No campaigns.</p>')+'</article><article class="wki-card wki-coverage"><div class="wki-card-title"><h3>Daily staffing</h3><span>'+v.team+' active Buddies</span></div>'+coverage+'<div class="wki-coverage-footer"><div><b>'+v.offDays+'</b><span>Off / leave slots</span></div><div><b>'+v.unscheduled+'</b><span>Unscheduled slots</span></div></div></article></div>'+review+'</div></details>';
 }
+function attendanceLegend(){
+ const items=[["success","Done"],["active","On the clock"],["warning","Late / missing out / review"],["danger","No clock-in"],["neutral","Upcoming / waiting"]];
+ return '<div class="wk-att-legend" aria-label="Attendance status key">'+items.map(([tone,label])=>'<span class="wk-att-state wk-att-'+tone+'"><i class="wk-att-dot" aria-hidden="true"></i>'+E(label)+'</span>').join("")+'<span class="wk-att-sync">Updates with server sync · 5 min clock-in grace</span></div>';
+}
 function schedules(){
  const all=buddies(),pageSize=4,maxPage=Math.max(0,Math.ceil(all.length/pageSize)-1);
  ui.schedulePage=Math.max(0,Math.min(maxPage,ui.schedulePage||0));
  const visible=all.slice(ui.schedulePage*pageSize,(ui.schedulePage+1)*pageSize),start=ui.week=scheduleWeekStart(ui.week),days=Array.from({length:7},(_,i)=>C.dayAdd(start,i)),dateNow=today();
  const range= C.shortDate(days[0])+" – "+C.fmtDate(days[6]),dateClass=d=>d===dateNow?"wk-today":"";
- const cells=Object.fromEntries(visible.map(b=>[b.id,Object.fromEntries(days.map(d=>[d,scheduleCell(b,d)]))]));
+ const now=Date.now(),punchIndex=new Map(),visibleIds=new Set(visible.map(b=>b.id)),dayKeys=new Set(days);
+ for(const p of state.punches)if(visibleIds.has(p.buddyId)&&dayKeys.has(p.date)){const key=JSON.stringify([p.buddyId,p.date]),list=punchIndex.get(key)||[];list.push(p);punchIndex.set(key,list)}
+ const cells=Object.fromEntries(visible.map(b=>[b.id,Object.fromEntries(days.map(d=>[d,scheduleCell(b,d,now,punchIndex.get(JSON.stringify([b.id,d]))||[])]))]));
  const desk='<table class="wk-grid wk-desktop" aria-label="Weekly schedule by Buddy"><colgroup><col class="wk-namecol">'+days.map(()=>'<col>').join("")+'</colgroup><thead><tr><th scope="col">Buddy</th>'+days.map(d=>'<th scope="col" class="'+dateClass(d)+'">'+scheduleDayHeading(d)+'</th>').join("")+'</tr></thead><tbody>'+visible.map(b=>'<tr><th scope="row" class="wk-person">'+profileAvatar(b.id)+'<span title="'+E(b.name)+'">'+E(b.name)+'</span></th>'+days.map(d=>'<td class="'+dateClass(d)+'">'+cells[b.id][d]+'</td>').join("")+'</tr>').join("")+'</tbody></table>';
  const narrow='<table class="wk-grid wk-mobile" aria-label="Weekly schedule by day"><colgroup><col class="wk-datecol">'+visible.map(()=>'<col>').join("")+'</colgroup><thead><tr><th scope="col">Day</th>'+visible.map(b=>'<th scope="col" title="'+E(b.name)+'"><span class="wk-shortname">'+E(scheduleShortName(b))+'</span></th>').join("")+'</tr></thead><tbody>'+days.map(d=>'<tr><th scope="row" class="'+dateClass(d)+'">'+scheduleDayHeading(d)+'</th>'+visible.map(b=>'<td class="'+dateClass(d)+'">'+cells[b.id][d]+'</td>').join("")+'</tr>').join("")+'</tbody></table>';
  const pager=all.length>pageSize?'<div class="wk-people-nav">'+btn("Previous","schedule-people-prev","left","secondary",{},ui.schedulePage===0)+'<span>'+String(ui.schedulePage*pageSize+1)+'–'+String(Math.min(all.length,(ui.schedulePage+1)*pageSize))+' of '+all.length+' Buddies</span>'+btn("Next","schedule-people-next","chevron","secondary",{},ui.schedulePage===maxPage)+'</div>':"";
- return '<section class="wk-calendar" aria-label="Admin weekly schedule"><div class="wk-toolbar"><div class="wk-title"><h1>Weekly schedule</h1><p>ET work dates · '+E(displayZone===Z.MANILA?"PHT":"ET")+' times'+" · +1 = next day"+'</p></div><div class="wk-tools">'+btn("Add shift","edit-shift","plus","primary",{date:days.includes(dateNow)?dateNow:days[0]})+ib("Schedule options","schedule-options","dots")+'</div></div><div class="wk-weeknav">'+ib("Previous week","week-prev","left")+'<button type="button" class="wk-range" data-action="week-jump" title="Choose a date">'+icon("calendar",16)+'<span>'+E(range)+'</span></button>'+ib("Next week","week-next","chevron")+btn("Today","week-today","","secondary")+'</div>'+pager+(visible.length?desk+narrow:'<div class="wk-no-buddies">'+empty("No active Buddies. Add a Buddy to start scheduling.")+'</div>')+'</section>'+scheduleInsights(all,days);
+ return '<section class="wk-calendar" aria-label="Admin weekly schedule"><div class="wk-toolbar"><div class="wk-title"><h1>Weekly schedule</h1><p>ET work dates · '+E(displayZone===Z.MANILA?"PHT":"ET")+' times'+" · +1 = next day"+'</p></div><div class="wk-tools">'+btn("Add shift","edit-shift","plus","primary",{date:days.includes(dateNow)?dateNow:days[0]})+ib("Schedule options","schedule-options","dots")+'</div></div><div class="wk-weeknav">'+ib("Previous week","week-prev","left")+'<button type="button" class="wk-range" data-action="week-jump" title="Choose a date">'+icon("calendar",16)+'<span>'+E(range)+'</span></button>'+ib("Next week","week-next","chevron")+btn("Today","week-today","","secondary")+'</div>'+attendanceLegend()+pager+(visible.length?desk+narrow:'<div class="wk-no-buddies">'+empty("No active Buddies. Add a Buddy to start scheduling.")+'</div>')+'</section>'+scheduleInsights(all,days);
 }
 function campaigns(){return heading("Campaigns","Set rates, pay cycles and performance targets.",btn("New campaign","edit-campaign","plus","primary"))+'<div class="campaign-grid">'+state.campaigns.map(c=>'<div class="campaign-card"><div class="campaign-card-top"><span class="campaignlogo" style="--campaign:'+safeColor(c.color)+'">'+icon("brief",24)+'</span>'+ib("Edit campaign","edit-campaign","edit",{id:c.id})+'</div><h2>'+E(c.name)+'</h2><p>'+buddies().filter(b=>b.campaigns.includes(c.id)).length+' assigned Buddies</p><div class="rate">'+m(c.rate)+'<span> / '+E(c.type==="hourly"?"hour":c.type)+'</span></div><div class="cardmeta"><span>Pay cycle <b>'+formatMode(c.cutoff)+'</b></span><span>Pay delay <b>'+E(c.delay)+' days</b></span><span>Target <b>'+E(C.metricConfig(c).enabled?(C.metricConfig(c).dailyTarget?metricFmt(C.metricConfig(c).dailyTarget)+' '+C.metricConfig(c).unit+' / day':C.metricConfig(c).weeklyTarget?metricFmt(C.metricConfig(c).weeklyTarget)+' '+C.metricConfig(c).unit+' / week':'Tracked only'):'Not configured')+'</b></span></div>'+btn("Manage campaign","edit-campaign","","secondary",{id:c.id})+'</div>').join("")+'<button class="newcard" data-action="edit-campaign">'+icon("plus",28)+'<strong>Create a campaign</strong></button></div>'}
 function payrollPage(){let t=totals(),list=scopedBuddies(),s=state.slips.filter(s=>s.start<=ui.range[1]&&s.end>=ui.range[0]&&(ui.buddy==="all"||s.buddyId===ui.buddy)&&(ui.campaign==="all"||s.campaignId===ui.campaign));return heading("Payroll","Calculate pay, create statements and record payments.",btn("Export CSV","export-payroll","download"))+filterbar()+stats([["Earned + adjustments",m(t.net),"Includes previously paid earnings","wallet","lilac"],["Payable hours",h(t.hours),"Completed time records","clock","blue"],["Saved payslips",s.length,"For this date range","file","mint"],["Recorded paid earnings",m(t.paid),"Day-level and recorded payments","check","gold"]])+panel("Payroll register","Imported daily earnings retain their original ET work dates and amounts. New records use scheduled work and campaign rates.",table(["Buddy","Campaigns","Hours","Basic","Earned","Adjustments","Net pay","Payslip"],list.map(b=>{let p=C.payroll(state,b.id,...ui.range,ui.campaign),slip=s.find(x=>x.buddyId===b.id&&x.campaignId===ui.campaign&&x.start===ui.range[0]&&x.end===ui.range[1]);return [person(b.id),b.campaigns.map(tag).join("<br>"),h(p.hours),m(p.basic),m(p.earned),m(p.adjust),'<strong>'+m(p.net)+'</strong>',slip?'<div class="actions">'+status(slip.paid?"Paid":slip.sent?"Sent":"Draft")+btn("View","view-slip","","secondary",{id:slip.id})+'</div>':btn("Generate","generate-slip","file","secondary",{buddy:b.id})]})))+panel("Saved pay statements","Payslips are snapshots. Paid statements stay locked.",table(["Buddy","Campaign","Period","Net pay","Status",""],s.slice().reverse().map(s=>[person(s.buddyId),s.campaignId==="all"?"All campaigns":tag(s.campaignId),C.shortDate(s.start)+" – "+C.shortDate(s.end),m(s.net),status(s.paid?"Paid":s.legacyImported?"Imported · unpaid":s.sent?"Sent":"Draft"),btn("View payslip","view-slip","file","secondary",{id:s.id})]),"No payslips generated yet"))}
