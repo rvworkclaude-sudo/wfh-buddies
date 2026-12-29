@@ -150,8 +150,8 @@ function mergeSubmission(s,p){
  addAudit(s,s.owner.name,"Import Buddy submission",b.name+" · "+JSON.stringify(counts));return counts
 }
 const api={metricPreset,metricConfig,validateMetricConfig,metricRound,dailyMetricId,isDailyMetric,dailyMetric,metricFields,metricWeek,metricTotals,validDailyMetric,makeDailyMetric,VERSION,STORAGE_KEY,PREVIOUS_KEY,TZ,id,iso,dateKey,timeKey,at,dayAdd,fmtDate,shortDate,fmtTime,weekday,money,round,initials,hour,validDate,validTime,validDateTime,assert,rangeFor,shiftSpan,overlapMinutes,empty,seed,find,upsert,getRate,payRows,payroll,addAudit,currentStatus,checkCampaign,clockIn,clockOut,savePunch,generateSlip,validateState,backup,restore,buddyPacket,enterBuddy,outgoing,mergeSubmission};
-global.BuddyCore=api;if(typeof module!=="undefined"&&module.exports)module.exports=api;
-})(typeof globalThis!=="undefined"?globalThis:window);
+global.BuddyCore=api;
+})(globalThis);
 /* BuddyHub Hybrid backend. Cloudflare Worker + D1. No external dependencies. */
 const C=globalThis.BuddyCore, te=new TextEncoder(), td=new TextDecoder();
 const enc=s=>te.encode(s), b64=b=>btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
@@ -275,7 +275,7 @@ const concat=(...parts)=>{const out=new Uint8Array(parts.reduce((n,p)=>n+p.byteL
 async function hkdf(ikm,salt,info,length){const key=await crypto.subtle.importKey('raw',ikm,'HKDF',false,['deriveBits']);return new Uint8Array(await crypto.subtle.deriveBits({name:'HKDF',hash:'SHA-256',salt,info},key,length*8))}
 async function vapid(e){
  let r=await one(e,"SELECT value FROM config WHERE key='vapid'");if(r)return JSON.parse(r.value);
- const k=await crypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},true,['sign','verify']);const privateKey=await crypto.subtle.exportKey('jwk',k.privateKey),publicKey=b64(await crypto.subtle.exportKey('raw',k.publicKey));
+ const k=await crypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},true,['sign','verify']);if(!('privateKey' in k)||!('publicKey' in k))throw new Error('Expected an ECDSA key pair.');const privateKey=await crypto.subtle.exportKey('jwk',k.privateKey),publicKey=b64(await crypto.subtle.exportKey('raw',k.publicKey));
  await run(e,"INSERT OR IGNORE INTO config VALUES('vapid',?)",JSON.stringify({privateKey,publicKey}));return JSON.parse((await one(e,"SELECT value FROM config WHERE key='vapid'")).value);
 }
 // Native FCM uses the existing subscription and delivery tables, with a distinct endpoint namespace.
@@ -327,8 +327,8 @@ async function push(e,subscription,payload,expiry){
  const signing=await crypto.subtle.importKey('jwk',va.privateKey,{name:'ECDSA',namedCurve:'P-256'},false,['sign']);
  const jwt=b64(enc(JSON.stringify({typ:'JWT',alg:'ES256'})))+'.'+b64(enc(JSON.stringify({aud:u.origin,exp:Math.floor(now()/1000)+3600,sub:e.PUSH_CONTACT||'mailto:buddyhub@example.invalid'})));
  const signature=b64(await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},signing,enc(jwt)));
- const ua=un64(subscription.keys.p256dh),authSecret=un64(subscription.keys.auth),sender=await crypto.subtle.generateKey({name:'ECDH',namedCurve:'P-256'},true,['deriveBits']),senderPub=new Uint8Array(await crypto.subtle.exportKey('raw',sender.publicKey));
- const client=await crypto.subtle.importKey('raw',ua,{name:'ECDH',namedCurve:'P-256'},false,[]),shared=await crypto.subtle.deriveBits({name:'ECDH',public:client},sender.privateKey,256),ikm=await hkdf(shared,authSecret,concat(enc('WebPush: info\0'),ua,senderPub),32),salt=rnd(16);
+ const ua=un64(subscription.keys.p256dh),authSecret=un64(subscription.keys.auth),sender=await crypto.subtle.generateKey({name:'ECDH',namedCurve:'P-256'},true,['deriveBits']);if(!('privateKey' in sender)||!('publicKey' in sender))throw new Error('Expected an ECDH key pair.');const rawPublic=await crypto.subtle.exportKey('raw',sender.publicKey);if(!(rawPublic instanceof ArrayBuffer))throw new Error('Expected raw ECDH public key.');const senderPub=new Uint8Array(rawPublic);
+ const client=await crypto.subtle.importKey('raw',ua,{name:'ECDH',namedCurve:'P-256'},false,[]),algorithm={name:'ECDH',public:client},shared=await crypto.subtle.deriveBits(algorithm,sender.privateKey,256),ikm=await hkdf(shared,authSecret,concat(enc('WebPush: info\0'),ua,senderPub),32),salt=rnd(16);
  const cek=await hkdf(ikm,salt,enc('Content-Encoding: aes128gcm\0'),16),nonce=await hkdf(ikm,salt,enc('Content-Encoding: nonce\0'),12);
  const aes=await crypto.subtle.importKey('raw',cek,'AES-GCM',false,['encrypt']),plain=concat(enc(JSON.stringify(payload)),Uint8Array.of(2)),cipher=await crypto.subtle.encrypt({name:'AES-GCM',iv:nonce},aes,plain);
  const header=new Uint8Array(21);header.set(salt);new DataView(header.buffer).setUint32(16,4096);header[20]=senderPub.length;
