@@ -23,6 +23,7 @@ import java.util.Arrays;
 
 public class MainActivity extends Activity {
  private WebView web;
+ private FrameLayout safeRoot;
  private boolean imeOpen=false;
  private static final String HOME="https://rvworkclaude-sudo.github.io/wfh-buddies/";
  private static final String ORIGIN="https://rvworkclaude-sudo.github.io";
@@ -44,8 +45,7 @@ public class MainActivity extends Activity {
    window.setStatusBarContrastEnforced(false);
    window.setNavigationBarContrastEnforced(false);
   }
-  FrameLayout safeRoot=new FrameLayout(this);
-  safeRoot.setBackgroundColor(Color.WHITE);
+  safeRoot=new FrameLayout(this);
   safeRoot.setClipToPadding(true);
   web=new WebView(this);
   safeRoot.addView(web,new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT));
@@ -60,10 +60,9 @@ public class MainActivity extends Activity {
    }
   });
   setContentView(safeRoot);
-  WindowCompat.getInsetsController(window,safeRoot).setAppearanceLightStatusBars(true);
-  WindowCompat.getInsetsController(window,safeRoot).setAppearanceLightNavigationBars(true);
+  applyAppearance(getPreferences(MODE_PRIVATE).getString("appearance","light"));
   ViewCompat.requestApplyInsets(safeRoot);
-  WebSettings s=web.getSettings();s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);s.setBuiltInZoomControls(true);s.setDisplayZoomControls(false);s.setUserAgentString(s.getUserAgentString()+" BuddyHubAndroid/1.5");
+  WebSettings s=web.getSettings();s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);s.setBuiltInZoomControls(true);s.setDisplayZoomControls(false);s.setUserAgentString(s.getUserAgentString()+" BuddyHubAndroid/1.8");
   web.setWebChromeClient(new WebChromeClient(){
    @Override public boolean onShowFileChooser(WebView w,ValueCallback<Uri[]> cb,FileChooserParams params){if(fileReply!=null)fileReply.onReceiveValue(null);fileReply=cb;try{startActivityForResult(params.createIntent(),PICK);return true;}catch(Exception ex){fileReply=null;cb.onReceiveValue(null);return true;}}
   });
@@ -78,6 +77,21 @@ public class MainActivity extends Activity {
   }
   if(getIntent().hasExtra("notification_page"))openNotification(getIntent());
   else if(state==null||web.restoreState(state)==null)web.loadUrl(HOME);
+ }
+ private void applyAppearance(String theme){
+  int panel,background; boolean dark=false;
+  switch(theme){
+   case "dark":panel=Color.rgb(27,34,48);background=Color.rgb(16,20,28);dark=true;break;
+   case "midnight":panel=Color.rgb(20,32,57);background=Color.rgb(11,18,33);dark=true;break;
+   case "ocean":panel=Color.WHITE;background=Color.rgb(238,247,249);break;
+   case "paper":panel=Color.rgb(255,252,246);background=Color.rgb(246,242,233);break;
+   default:theme="light";panel=Color.WHITE;background=Color.rgb(245,247,251);
+  }
+  safeRoot.setBackgroundColor(panel);
+  web.setBackgroundColor(background);
+  WindowCompat.getInsetsController(getWindow(),safeRoot).setAppearanceLightStatusBars(!dark);
+  WindowCompat.getInsetsController(getWindow(),safeRoot).setAppearanceLightNavigationBars(!dark);
+  getPreferences(MODE_PRIVATE).edit().putString("appearance",theme).apply();
  }
  private void applySafeInsets(View view,WindowInsetsCompat insets){
   Insets bars=insets.getInsets(WindowInsetsCompat.Type.systemBars()|WindowInsetsCompat.Type.displayCutout());
@@ -102,6 +116,10 @@ public class MainActivity extends Activity {
   String id="";try{JSONObject x=new JSONObject(raw);id=x.getString("id");String op=x.getString("op");
    switch(op){
     case "status":send(r,id,status(),null);break;
+    case "theme":
+     String theme=x.optString("theme","light");
+     if(!Arrays.asList("light","dark","midnight","ocean","paper").contains(theme)){send(r,id,null,"Invalid appearance.");break;}
+     applyAppearance(theme);send(r,id,new JSONObject().put("theme",theme),null);break;
     case "prepare":
      if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED){
       if(permissionReply!=null){send(r,id,null,"Notification permission request is already open.");break;}
