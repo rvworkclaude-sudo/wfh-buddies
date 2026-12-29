@@ -76,14 +76,59 @@ function savePunch(s,form){let [b,c]=checkCampaign(s,form.buddyId,form.campaignI
  assert(!s.punches.some(p=>p.id!==form.id&&p.buddyId===b.id&&+new Date(p.in)<(z?+z:Infinity)&&(p.out?+new Date(p.out):Infinity)>+a),"The punch overlaps another time record.");
  const p={id:form.id||id(),buddyId:b.id,campaignId:c.id,date:form.date,in:a.toISOString(),out:z?.toISOString()||null,rate:old?.campaignId===c.id?old.rate:getRate(s,b,c),type:old?.campaignId===c.id?old.type:c.type,edited:true,source:"admin",updatedAt:iso()};upsert(s.punches,p);return p}
 function generateSlip(s,bid,start,end,cid="all"){assert(validDate(start)&&validDate(end)&&start<=end,"Choose a valid pay period.");const b=find(s.buddies,bid);assert(b,"Choose a Buddy.");if(cid!=="all")assert(b.campaigns.includes(cid),"Campaign not assigned.");const old=s.slips.find(x=>x.buddyId===bid&&x.start===start&&x.end===end&&x.campaignId===cid);assert(!old?.paid,"Paid payslips are locked. Mark unpaid first.");const p=payroll(s,bid,start,end,cid);const slip={id:old?.id||id(),buddyId:bid,campaignId:cid,start,end,dueDate:cid==="all"?null:dayAdd(end,find(s.campaigns,cid)?.delay||0),createdAt:iso(),hours:p.hours,basic:p.basic,earned:p.earned,adjust:p.adjust,net:p.net,rows:p.rows,adjustments:p.adjustments,paid:false,sent:old?.sent||false,updatedAt:iso()};upsert(s.slips,slip);return slip}
+// Campaign-specific metric definitions, with historical weights kept on each daily report.
+const metricNumber=n=>typeof n==="number"&&Number.isFinite(n)&&n>=0&&n<=1000000;
+const metricRound=n=>Math.round((n+Number.EPSILON)*100)/100;
+const metricItemId=x=>typeof x==="string"&&/^[A-Za-z0-9_-]{1,80}$/.test(x);
+function metricPreset(c){
+ const label=String(c?.name||"").trim().toLowerCase().replace(/^project\s+/,"");
+ let base={enabled:true,prompt:true,unit:"items",dailyTarget:null,weeklyTarget:null,workingDays:5};
+ const item=(id,label,weight=1)=>({id,label,weight,active:true});
+ if(label==="curbside")return {...base,unit:"points",dailyTarget:3,weeklyTarget:15,items:[item("direct-email","Direct email address",1),item("general-email","General email address",0.2),item("in-person-flyer","In-person flyer",0.1)]};
+ if(label==="clearwater")return {...base,unit:"live transfers",items:[item("live-transfer","Live transfers")]};
+ if(["glow","fountain"].includes(label))return {...base,unit:"emails",items:[item("emails-sent","Emails sent")]};
+ let goal=Number(c?.goal)||0,period=c?.goalType;return {...base,enabled:goal>0&&["day","week"].includes(period),dailyTarget:period==="day"&&goal>0?goal:null,weeklyTarget:period==="week"&&goal>0?goal:null,items:[item("legacy-count",String(c?.metric||"Tasks completed").slice(0,80))]};
+}
+function metricConfig(c){return c?.metricConfig||metricPreset(c)}
+function validateMetricConfig(cfg){
+ assert(cfg&&typeof cfg.enabled==="boolean"&&typeof cfg.prompt==="boolean"&&typeof cfg.unit==="string"&&cfg.unit.trim()&&cfg.unit.length<=40,"Invalid metric settings.");
+ assert([cfg.dailyTarget,cfg.weeklyTarget].every(n=>n===null||metricNumber(n)&&n>0)&&Number.isInteger(cfg.workingDays)&&cfg.workingDays>=1&&cfg.workingDays<=7,"Invalid metric targets.");
+ assert(Array.isArray(cfg.items)&&cfg.items.length<=40&&cfg.items.every(x=>metricItemId(x.id)&&typeof x.label==="string"&&x.label.trim()&&x.label.length<=80&&metricNumber(x.weight)&&x.weight<=1000&&metricRound(x.weight)===x.weight&&typeof x.active==="boolean")&&new Set(cfg.items.map(x=>x.id)).size===cfg.items.length&&(!cfg.enabled||cfg.items.some(x=>x.active)),"Invalid metric fields. Enable at least one field.");
+ return cfg;
+}
+const dailyMetricId=(bid,cid,d)=>"daily:"+bid+":"+cid+":"+d;
+const isDailyMetric=r=>r?.kind==="daily";
+function dailyMetric(s,bid,cid,d){return s.metrics.find(r=>isDailyMetric(r)&&r.buddyId===bid&&r.campaignId===cid&&r.date===d)}
+function metricFields(c,old){return old?.entries?.map(x=>({id:x.id,label:x.label,weight:x.weight,active:true}))||metricConfig(c).items.filter(x=>x.active)}
+function metricWeek(d){return rangeFor(d,"weekly")}
+function metricTotals(s,bid,cid,start,end,unit){
+ const rows=s.metrics.filter(r=>r.buddyId===bid&&r.campaignId===cid&&r.date>=start&&r.date<=end&&isDailyMetric(r)&&(!unit||r.name===unit));
+ return {value:metricRound(rows.reduce((sum,r)=>sum+r.value,0)),days:new Set(rows.map(r=>r.date)).size,rows};
+}
+function validDailyMetric(r){
+ return isDailyMetric(r)&&validDate(r.date)&&typeof r.buddyId==="string"&&typeof r.campaignId==="string"&&r.id===dailyMetricId(r.buddyId,r.campaignId,r.date)&&typeof r.name==="string"&&r.name.trim()&&r.name.length<=40&&Array.isArray(r.entries)&&r.entries.length>0&&r.entries.length<=40&&new Set(r.entries.map(x=>x.id)).size===r.entries.length&&r.entries.every(x=>metricItemId(x.id)&&typeof x.label==="string"&&x.label.trim()&&x.label.length<=80&&metricNumber(x.weight)&&x.weight<=1000&&metricRound(x.weight)===x.weight&&Number.isSafeInteger(x.count)&&x.count>=0&&x.count<=1000000)&&r.value===metricRound(r.entries.reduce((sum,x)=>sum+x.count*x.weight,0));
+}
+function makeDailyMetric(s,bid,cid,d,counts,{allowArchived=false}={}){
+ const [,c]=checkCampaign(s,bid,cid);assert(validDate(d)&&d<=dateKey(),"Choose a valid work date, no later than today.");
+ const old=dailyMetric(s,bid,cid,d),cfg=metricConfig(c);
+ validateMetricConfig(cfg);assert(old||cfg.enabled||allowArchived&&c.metricConfig,"Metrics are not enabled for this campaign.");
+ assert(counts&&typeof counts==="object"&&!Array.isArray(counts),"Enter the daily counts.");
+ const fields=old?metricFields(c,old):cfg.items.filter(x=>x.active||allowArchived&&Object.hasOwn(counts,x.id));
+ assert(fields.length>0,"No metric fields configured.");
+ const known=new Set(fields.map(x=>x.id));assert(Object.keys(counts).every(x=>known.has(x)),"Metric fields changed. Open the report again.");
+ const entries=fields.map(x=>{let count=Object.hasOwn(counts,x.id)?counts[x.id]:0;assert(Number.isSafeInteger(count)&&count>=0&&count<=1000000,"Enter whole nonnegative counts, up to 1,000,000.");return {id:x.id,label:x.label,weight:x.weight,count}});
+ const report={id:dailyMetricId(bid,cid,d),kind:"daily",buddyId:bid,campaignId:cid,date:d,name:old?.name||cfg.unit,value:metricRound(entries.reduce((sum,x)=>sum+x.count*x.weight,0)),entries,updatedAt:iso()};
+ assert(validDailyMetric(report),"Invalid daily metric report.");upsert(s.metrics,report);return report;
+}
+
 const arrays=["campaigns","buddies","shifts","punches","requests","adjustments","slips","messages","metrics","events","audit","notes"];
 function validateState(s){assert(s&&s.schema===VERSION&&typeof s.workspaceId==="string"&&["admin","buddy"].includes(s.mode),"Unsupported backup version or file type.");for(const k of arrays){assert(Array.isArray(s[k]),"Invalid backup: "+k);assert(s[k].length<=100000,"Backup too large.");assert(s[k].every(r=>r&&typeof r.id==="string"),"Invalid record in "+k);assert(new Set(s[k].map(r=>r.id)).size===s[k].length,"Duplicate IDs in "+k)}
  assert(s.owner&&typeof s.owner.name==="string"&&s.settings&&typeof s.settings==="object"&&s.qr&&typeof s.qr==="object","Invalid workspace settings.");assert(s.buddies.every(b=>typeof b.name==="string"&&Array.isArray(b.campaigns)&&Number.isFinite(b.limit)&&b.limit>=0&&b.limit<=24),"Invalid Buddy records.");
- assert(s.campaigns.every(c=>typeof c.name==="string"&&Number.isFinite(c.rate)&&c.rate>=0&&["hourly","daily","shift"].includes(c.type)),"Invalid campaign records.");
+ assert(s.campaigns.every(c=>typeof c.name==="string"&&Number.isFinite(c.rate)&&c.rate>=0&&["hourly","daily","shift"].includes(c.type)),"Invalid campaign records.");for(const c of s.campaigns)if(c.metricConfig)validateMetricConfig(c.metricConfig);
  assert(s.shifts.every(x=>validDate(x.date)&&validTime(x.start)&&validTime(x.end)&&["work","leave","off"].includes(x.kind)),"Invalid shifts.");
  assert(s.punches.every(p=>validDate(p.date)&&validDateTime(p.in)&&(p.out===null||validDateTime(p.out)&&+new Date(p.out)>=+new Date(p.in))),"Invalid punch times.");
  assert(s.adjustments.every(a=>validDate(a.date)&&Number.isFinite(a.amount)),"Invalid adjustments.");
- assert(s.slips.every(a=>validDate(a.start)&&validDate(a.end)&&Number.isFinite(a.net)&&Array.isArray(a.rows)&&a.rows.every(r=>validDate(r.date)&&Number.isFinite(r.amount)&&Number.isFinite(r.hours))&&Array.isArray(a.adjustments)&&a.adjustments.every(r=>validDate(r.date)&&Number.isFinite(r.amount))),"Invalid payslips.");assert(s.messages.every(x=>typeof x.from==="string"&&typeof x.to==="string"&&typeof x.body==="string"&&validDateTime(x.at)),"Invalid messages.");assert(s.metrics.every(x=>validDate(x.date)&&Number.isFinite(x.value)),"Invalid metrics.");assert(s.requests.every(x=>validDate(x.date)&&typeof x.note==="string"&&["Pending","Approved","Declined","Withdrawn"].includes(x.status)),"Invalid requests.");assert(s.events.every(x=>validDate(x.date)&&typeof x.title==="string"),"Invalid events.");assert(s.audit.every(x=>validDateTime(x.at)&&typeof x.action==="string"),"Invalid audit log.");
+ assert(s.slips.every(a=>validDate(a.start)&&validDate(a.end)&&Number.isFinite(a.net)&&Array.isArray(a.rows)&&a.rows.every(r=>validDate(r.date)&&Number.isFinite(r.amount)&&Number.isFinite(r.hours))&&Array.isArray(a.adjustments)&&a.adjustments.every(r=>validDate(r.date)&&Number.isFinite(r.amount))),"Invalid payslips.");assert(s.messages.every(x=>typeof x.from==="string"&&typeof x.to==="string"&&typeof x.body==="string"&&validDateTime(x.at)),"Invalid messages.");assert(s.metrics.every(x=>isDailyMetric(x)?validDailyMetric(x):validDate(x.date)&&Number.isFinite(x.value)),"Invalid metrics.");assert(s.requests.every(x=>validDate(x.date)&&typeof x.note==="string"&&["Pending","Approved","Declined","Withdrawn"].includes(x.status)),"Invalid requests.");assert(s.events.every(x=>validDate(x.date)&&typeof x.title==="string"),"Invalid events.");assert(s.audit.every(x=>validDateTime(x.at)&&typeof x.action==="string"),"Invalid audit log.");
  if(s.mode==="buddy")assert(s.buddies.length===1&&s.buddies[0].id===s.selfId,"Invalid Buddy workspace.");
  return s}
 function backup(s){return {format:"buddyhub-backup",version:VERSION,exportedAt:iso(),state:s}}
@@ -100,11 +145,11 @@ function mergeSubmission(s,p){
  const counts={punches:0,requests:0,metrics:0,messages:0,skipped:0};for(const key of ["punches","requests","metrics","messages"])assert(Array.isArray(p[key])&&p[key].length<=20000,"Invalid submission records.");
  for(const r of p.punches){const c=find(s.campaigns,r.campaignId);if(!r||typeof r.id!=="string"||r.buddyId!==b.id||!c||!b.campaigns.includes(c.id)||!validDate(r.date)||!validDateTime(r.in)||(r.out!==null&&(!validDateTime(r.out)||+new Date(r.out)<+new Date(r.in)))){counts.skipped++;continue}let old=find(s.punches,r.id);if(old&&(old.buddyId!==b.id||old.edited||old.out||old.in!==r.in||old.campaignId!==r.campaignId||old.date!==r.date)){counts.skipped++;continue}if(old&&!r.out)continue;let newp={id:r.id,buddyId:b.id,campaignId:c.id,date:r.date,in:r.in,out:r.out,rate:old?.rate??getRate(s,b,c),type:old?.type??c.type,source:"imported",updatedAt:iso()};upsert(s.punches,newp);counts.punches++}
  for(const r of p.requests){if(!r||typeof r.id!=="string"||r.buddyId!==b.id||!b.campaigns.includes(r.campaignId)||!validDate(r.date)||!["Pending","Withdrawn"].includes(r.status)||!["Fix punch","Different hours","Add shift","Day off","Time off"].includes(r.type)||typeof r.note!=="string"){counts.skipped++;continue}if(["Fix punch","Different hours","Add shift"].includes(r.type)&&(!validTime(r.start)||!validTime(r.end))){counts.skipped++;continue}let old=find(s.requests,r.id);if(old&&(old.buddyId!==b.id||old.status!=="Pending"||r.status!=="Withdrawn"))continue;upsert(s.requests,{id:r.id,buddyId:b.id,campaignId:r.campaignId,date:r.date,type:r.type,start:r.start,end:r.end,note:r.note.slice(0,2000),status:r.status,updatedAt:iso()});counts.requests++}
- for(const r of p.metrics){if(!r||typeof r.id!=="string"||r.buddyId!==b.id||!validDate(r.date)||!b.campaigns.includes(r.campaignId)||!Number.isFinite(r.value)||r.value<0){counts.skipped++;continue}let old=find(s.metrics,r.id);if(old&&old.buddyId!==b.id)continue;upsert(s.metrics,{id:r.id,buddyId:b.id,campaignId:r.campaignId,date:r.date,name:String(r.name||"Metric").slice(0,80),value:r.value,updatedAt:iso()});counts.metrics++}
+ for(const r of p.metrics){if(isDailyMetric(r)){try{assert(r.buddyId===b.id&&validDailyMetric(r),"Invalid report.");makeDailyMetric(s,b.id,r.campaignId,r.date,Object.fromEntries(r.entries.map(x=>[x.id,x.count])),{allowArchived:true});counts.metrics++}catch{counts.skipped++}continue}if(!r||typeof r.id!=="string"||r.buddyId!==b.id||!validDate(r.date)||!b.campaigns.includes(r.campaignId)||!Number.isFinite(r.value)||r.value<0){counts.skipped++;continue}let old=find(s.metrics,r.id);if(old&&old.buddyId!==b.id)continue;upsert(s.metrics,{id:r.id,buddyId:b.id,campaignId:r.campaignId,date:r.date,name:String(r.name||"Metric").slice(0,80),value:r.value,updatedAt:iso()});counts.metrics++}
  for(const r of p.messages){if(!r||typeof r.id!=="string"||r.from!==b.id||!["team","admin",...s.buddies.map(x=>x.id)].includes(r.to)||!validDateTime(r.at)||typeof r.body!=="string"||find(s.messages,r.id))continue;s.messages.push({id:r.id,from:b.id,to:r.to,body:r.body.slice(0,5000),at:r.at,badge:r.badge?String(r.badge).slice(0,60):undefined});counts.messages++}
  addAudit(s,s.owner.name,"Import Buddy submission",b.name+" · "+JSON.stringify(counts));return counts
 }
-const api={VERSION,STORAGE_KEY,PREVIOUS_KEY,TZ,id,iso,dateKey,timeKey,at,dayAdd,fmtDate,shortDate,fmtTime,weekday,money,round,initials,hour,validDate,validTime,validDateTime,assert,rangeFor,shiftSpan,overlapMinutes,empty,seed,find,upsert,getRate,payRows,payroll,addAudit,currentStatus,checkCampaign,clockIn,clockOut,savePunch,generateSlip,validateState,backup,restore,buddyPacket,enterBuddy,outgoing,mergeSubmission};
+const api={metricPreset,metricConfig,validateMetricConfig,metricRound,dailyMetricId,isDailyMetric,dailyMetric,metricFields,metricWeek,metricTotals,validDailyMetric,makeDailyMetric,VERSION,STORAGE_KEY,PREVIOUS_KEY,TZ,id,iso,dateKey,timeKey,at,dayAdd,fmtDate,shortDate,fmtTime,weekday,money,round,initials,hour,validDate,validTime,validDateTime,assert,rangeFor,shiftSpan,overlapMinutes,empty,seed,find,upsert,getRate,payRows,payroll,addAudit,currentStatus,checkCampaign,clockIn,clockOut,savePunch,generateSlip,validateState,backup,restore,buddyPacket,enterBuddy,outgoing,mergeSubmission};
 global.BuddyCore=api;if(typeof module!=="undefined"&&module.exports)module.exports=api;
 })(typeof globalThis!=="undefined"?globalThis:window);
 /* BuddyHub Hybrid backend. Cloudflare Worker + D1. No external dependencies. */
@@ -178,7 +223,14 @@ function applyBuddy(s,a,ops){
    if(old){requireThat(old.status==='Pending'&&n.status==='Withdrawn','Only pending requests may be withdrawn.',409);old.status='Withdrawn';old.updatedAt=iso()}
    else{requireThat(n.status==='Pending','New requests must be pending.');s.requests.push({id,buddyId:bid,campaignId:n.campaignId,date:n.date,type:n.type,start:n.start,end:n.end,note:n.note,status:'Pending',updatedAt:iso()})}
   } else if(k==='metrics'){
-   own();requireThat(n&&n.buddyId===bid&&b.campaigns.includes(n.campaignId)&&C.validDate(n.date)&&Number.isFinite(n.value)&&n.value>=0&&typeof n.name==='string','Invalid metric.');C.upsert(s.metrics,{id,buddyId:bid,campaignId:n.campaignId,date:n.date,name:n.name.slice(0,80),value:n.value,updatedAt:iso()});
+   own();requireThat(n&&n.buddyId===bid&&b.campaigns.includes(n.campaignId)&&C.validDate(n.date),'Invalid metric.');
+   if(C.isDailyMetric(n)){
+    requireThat(id===C.dailyMetricId(bid,n.campaignId,n.date)&&(!old||C.isDailyMetric(old))&&Array.isArray(n.entries)&&n.entries.length<=40&&new Set(n.entries.map(x=>x.id)).size===n.entries.length,'Invalid daily metric report.');
+    // Never trust the submitted total or point weights. Recalculate from the admin definitions (or the original saved snapshot).
+    C.makeDailyMetric(s,bid,n.campaignId,n.date,Object.fromEntries(n.entries.map(x=>[x.id,x.count])),{allowArchived:true});
+   }else{
+    requireThat(!C.isDailyMetric(old)&&!id.startsWith('daily:')&&Number.isFinite(n.value)&&n.value>=0&&typeof n.name==='string','Invalid legacy metric.');C.upsert(s.metrics,{id,buddyId:bid,campaignId:n.campaignId,date:n.date,name:n.name.slice(0,80),value:n.value,updatedAt:iso()});
+   }
   } else if(k==='events'){
    own();if(!n){s.events=s.events.filter(x=>x.id!==id);continue}requireThat(n.buddyId===bid&&C.validDate(n.date)&&(!n.time||C.validTime(n.time))&&typeof n.title==='string','Invalid event.');C.upsert(s.events,{id,buddyId:bid,title:n.title.slice(0,80),date:n.date,time:n.time||''});
   } else if(k==='notes'){
@@ -324,7 +376,7 @@ async function dueNotifications(e){
 }
 async function route(req,e,ctx){
  const path=new URL(req.url).pathname.replace(/\/+$/,'')||'/', method=req.method;
- if(path==='/'||path==='/health'){requireThat(e.DB,'Bind a D1 database named DB.',503);const exists=await one(e,"SELECT id FROM accounts WHERE role='admin'");const nativePushStatus=fcmCredentialStatus(e);return {service:'BuddyHub Hybrid',initialized:!!exists,version:2,nativePush:nativePushStatus==='ready',nativePushStatus}}
+ if(path==='/'||path==='/health'){requireThat(e.DB,'Bind a D1 database named DB.',503);const exists=await one(e,"SELECT id FROM accounts WHERE role='admin'");const nativePushStatus=fcmCredentialStatus(e);return {service:'BuddyHub Hybrid',initialized:!!exists,version:2,metricReports:1,nativePush:nativePushStatus==='ready',nativePushStatus}}
  if(path==='/setup'&&method==='POST'){
   requireThat(typeof e.SETUP_SECRET==='string'&&e.SETUP_SECRET.length>=24,'Set a private SETUP_SECRET in Cloudflare first.',503);
   const x=await body(req);requireThat(eq(await sha(String(x.secret||'')),await sha(e.SETUP_SECRET)),'Incorrect setup key.',403);requireThat(!await one(e,"SELECT id FROM accounts WHERE role='admin'"),'Admin already configured. Sign in instead.',409);
