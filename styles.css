@@ -868,3 +868,22 @@ input[type=checkbox],input[type=radio]{accent-color:var(--accent-dark)}
  .slip .payhero{background:#f1efff;color:#43359d}
  .slip th{background:#f3f4f7}
 }
+
+/* Explicit dark workspace surfaces, including the installed desktop app shell. */
+:root[data-theme="dark"] .app-shell,:root[data-theme="midnight"] .app-shell,
+:root[data-theme="dark"] .main,:root[data-theme="midnight"] .main,
+:root[data-theme="dark"] .maincontent,:root[data-theme="midnight"] .maincontent{background:var(--bg);color:var(--text)}
+:root[data-theme="dark"] :is(.panel,.stat,.topbar,.bottomnav,.rangebar,.date-banner,.campaign-card,.chatpanel,.modal,.modalhead,.modalfoot,.wk-insights),
+:root[data-theme="midnight"] :is(.panel,.stat,.topbar,.bottomnav,.rangebar,.date-banner,.campaign-card,.chatpanel,.modal,.modalhead,.modalfoot,.wk-insights){background-color:var(--panel);border-color:var(--line);color:var(--text)}
+:root[data-theme="dark"] .sidebar,:root[data-theme="midnight"] .sidebar{background:var(--sidebar);color:var(--text)}
+:root[data-theme="dark"] th,:root[data-theme="midnight"] th{background:var(--bg);color:var(--muted)}
+:root[data-theme="dark"] .wk-grid .wk-today,:root[data-theme="midnight"] .wk-grid .wk-today{background:var(--soft)}
+/* Only a verified, square QR bitmap is shown. White quiet zone is part of QR
+   image and is intentionally retained even in dark mode for reliable scanning. */
+.qrpreview{display:flex;justify-content:center;align-items:center;margin:0;padding:12px;min-width:0}
+.qrpreview:empty{display:none}
+.qrpreview img{display:block;max-width:min(100%,360px);max-height:360px;width:auto;height:auto;aspect-ratio:1;object-fit:contain;background:#fff;border-radius:2px;image-rendering:pixelated}
+.qr-status{font-size:13px;line-height:1.4;overflow-wrap:anywhere}
+.qr-status:empty{display:none}
+#app-update:not([hidden]){display:flex;gap:12px;align-items:center;flex-wrap:wrap;position:fixed;z-index:200;right:16px;bottom:16px;max-width:calc(100vw - 32px);padding:12px;border:1px solid var(--line);border-radius:12px;color:var(--text);background:var(--panel);box-shadow:0 8px 30px #0004}
+@media(max-width:767px){#app-update:not([hidden]){bottom:calc(82px + env(safe-area-inset-bottom))}}

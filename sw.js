@@ -1,15 +1,16 @@
 /* Offline shell, scoped to the exact deployment path (including GitHub Pages repository). */
 const SCOPE=new URL("./",self.location.href).pathname;
 const PREFIX="buddyhub-offline-shell:"+SCOPE+":";
-const CACHE=PREFIX+"hybrid-v24";
-const FILES=["./","./index.html","./styles.css?v=hybrid24","./theme.js?v=hybrid24","./compat.js?v=hybrid24","./core.js?v=hybrid24","./cloud.js?v=hybrid24","./app.js?v=hybrid24","./timezone.js?v=hybrid24","./manifest.webmanifest","./icon-192.png","./icon-512.png","./maskable-512.png"];
+const CACHE=PREFIX+"hybrid-v25",BUILD="hybrid25";
+const FILES=["./","./index.html","./styles.css?v=hybrid25","./theme.js?v=hybrid25","./vendor/jsQR.js?v=hybrid25","./payment-qr.js?v=hybrid25","./compat.js?v=hybrid25","./core.js?v=hybrid25","./cloud.js?v=hybrid25","./app.js?v=hybrid25","./timezone.js?v=hybrid25","./manifest.webmanifest","./icon-192.png","./icon-512.png","./maskable-512.png"];
 const absolute=FILES.map(f=>new URL(f,self.location.href).href);
 self.addEventListener("install",event=>{event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(FILES.map(f=>new Request(f,{cache:"reload"})))).then(()=>self.skipWaiting()))});
-self.addEventListener("activate",event=>{event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key.startsWith(PREFIX)&&key!==CACHE).map(key=>caches.delete(key)))).then(()=>self.clients.claim()))});
+self.addEventListener("activate",event=>{event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key.startsWith(PREFIX)&&key!==CACHE).map(key=>caches.delete(key)))).then(()=>self.clients.claim()).then(async()=>{for(const client of await self.clients.matchAll({type:"window"}))client.postMessage({type:"buddyhub-version",build:BUILD})}))});
+self.addEventListener("message",event=>{if(event.data?.type==="buddyhub-version-query")event.source?.postMessage({type:"buddyhub-version",build:BUILD})});
 self.addEventListener("fetch",event=>{
  const req=event.request,url=new URL(req.url);
  if(req.method!=="GET"||url.origin!==self.location.origin||!url.pathname.startsWith(SCOPE))return;
- if(req.mode==="navigate"){event.respondWith(caches.open(CACHE).then(async cache=>{try{const response=await fetch(req);if(response.ok&&!response.redirected&&response.headers.get("content-type")?.includes("text/html")){await cache.put(new URL("./index.html",self.location.href).href,response.clone());return response}return await cache.match("./index.html")||await cache.match("./")||response}catch{return await cache.match("./index.html")||await cache.match("./")||Response.error()}}));return}
+ if(req.mode==="navigate"){event.respondWith(caches.open(CACHE).then(async cache=>{try{const response=await fetch(req,{cache:"no-store"});if(response.ok&&!response.redirected&&response.headers.get("content-type")?.includes("text/html")){await cache.put(new URL("./index.html",self.location.href).href,response.clone());return response}return await cache.match("./index.html")||await cache.match("./")||response}catch{return await cache.match("./index.html")||await cache.match("./")||Response.error()}}));return}
  if(!absolute.includes(url.href))return;
  event.respondWith(caches.open(CACHE).then(async cache=>{const hit=await cache.match(req);if(hit)return hit;const response=await fetch(req);if(response.ok)await cache.put(req,response.clone());return response}))
 });
