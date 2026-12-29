@@ -149,7 +149,25 @@ function mergeSubmission(s,p){
  for(const r of p.messages){if(!r||typeof r.id!=="string"||r.from!==b.id||!["team","admin",...s.buddies.map(x=>x.id)].includes(r.to)||!validDateTime(r.at)||typeof r.body!=="string"||find(s.messages,r.id))continue;s.messages.push({id:r.id,from:b.id,to:r.to,body:r.body.slice(0,5000),at:r.at,badge:r.badge?String(r.badge).slice(0,60):undefined});counts.messages++}
  addAudit(s,s.owner.name,"Import Buddy submission",b.name+" · "+JSON.stringify(counts));return counts
 }
-const api={metricPreset,metricConfig,validateMetricConfig,metricRound,dailyMetricId,isDailyMetric,dailyMetric,metricFields,metricWeek,metricTotals,validDailyMetric,makeDailyMetric,VERSION,STORAGE_KEY,PREVIOUS_KEY,TZ,id,iso,dateKey,timeKey,at,dayAdd,fmtDate,shortDate,fmtTime,weekday,money,round,initials,hour,validDate,validTime,validDateTime,assert,rangeFor,shiftSpan,overlapMinutes,empty,seed,find,upsert,getRate,payRows,payroll,addAudit,currentStatus,checkCampaign,clockIn,clockOut,savePunch,generateSlip,validateState,backup,restore,buddyPacket,enterBuddy,outgoing,mergeSubmission};
+// Only small, canvas-generated JPEG thumbnails are shared; never accept arbitrary image URLs or SVG.
+function validProfilePhoto(v){
+ if(typeof v!=="string"||v.length>26000||!/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(v))return false;
+ try{
+  const base=v.slice(23);if(base.length%4!==0)return false;const b=atob(base);
+  const u=i=>b.charCodeAt(i);if(b.length<32||u(0)!==255||u(1)!==216||u(b.length-2)!==255||u(b.length-1)!==217)return false;
+  // Check the actual frame header before any image is rendered: a small square raster only.
+  for(let i=2;i+3<b.length;){
+   if(u(i++)!==255)return false;while(i<b.length&&u(i)===255)i++;const marker=u(i++);
+   if(marker===218||marker===217)return false;
+   if(marker===0||marker===216||marker>=208&&marker<=215)return false;
+   const len=u(i)*256+u(i+1);if(len<2||i+len>b.length)return false;
+   if(marker===192||marker===194){if(len<8||u(i+2)!==8)return false;const h=u(i+3)*256+u(i+4),w=u(i+5)*256+u(i+6);return w===h&&w>=96&&w<=256;}
+   i+=len;
+  }
+ }catch{}
+ return false;
+}
+const api={validProfilePhoto,metricPreset,metricConfig,validateMetricConfig,metricRound,dailyMetricId,isDailyMetric,dailyMetric,metricFields,metricWeek,metricTotals,validDailyMetric,makeDailyMetric,VERSION,STORAGE_KEY,PREVIOUS_KEY,TZ,id,iso,dateKey,timeKey,at,dayAdd,fmtDate,shortDate,fmtTime,weekday,money,round,initials,hour,validDate,validTime,validDateTime,assert,rangeFor,shiftSpan,overlapMinutes,empty,seed,find,upsert,getRate,payRows,payroll,addAudit,currentStatus,checkCampaign,clockIn,clockOut,savePunch,generateSlip,validateState,backup,restore,buddyPacket,enterBuddy,outgoing,mergeSubmission};
 global.BuddyCore=api;
 })(globalThis);
 /* BuddyHub Hybrid backend. Cloudflare Worker + D1. No external dependencies. */
@@ -374,9 +392,28 @@ async function dueNotifications(e){
  await run(e,"DELETE FROM subscriptions WHERE endpoint LIKE 'fcm:%' AND json_valid(subscription) AND CAST(json_extract(subscription,'$.expires') AS INTEGER)<=?",t);
  await run(e,'DELETE FROM sessions WHERE expires<?',t);await run(e,'DELETE FROM throttle WHERE bucket<?',Math.floor(t/900000)-2);
 }
+// Profile photos are separate from the attendance/payroll workspace document and its revision.
+// Only signed-in teammates receive permitted, small JPEG thumbnails. No public image URL is exposed.
+const PROFILE_PHOTO_PREFIX='profile-photo:';
+async function scopedPhotos(e,s,a){
+ const allowed=new Set(s.buddies.filter(b=>a.role==='admin'||b.active).map(b=>b.id));
+ const rows=await all(e,"SELECT key,value FROM config WHERE key LIKE 'profile-photo:%'");
+ return rows.map(r=>({id:r.key.slice(PROFILE_PHOTO_PREFIX.length),photo:r.value})).filter(r=>allowed.has(r.id)&&C.validProfilePhoto(r.photo));
+}
+async function saveProfilePhoto(req,e,a){
+ requireThat(a.role==='buddy','Only Buddies can update their own display picture.',403);
+ const x=await body(req);
+ requireThat(x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).length===1&&Object.hasOwn(x,'photo')&&(x.photo===null||C.validProfilePhoto(x.photo)),'Choose a valid small JPEG profile picture.');
+ // auth() checks that this logged-in Buddy is active. The client cannot supply a target ID.
+ await throttle(e,'profile-photo:'+a.id,20);
+ const key=PROFILE_PHOTO_PREFIX+a.id;
+ if(x.photo===null)await run(e,'DELETE FROM config WHERE key=?',key);
+ else await run(e,'INSERT INTO config(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',key,x.photo);
+ return {photo:x.photo};
+}
 async function route(req,e,ctx){
  const path=new URL(req.url).pathname.replace(/\/+$/,'')||'/', method=req.method;
- if(path==='/'||path==='/health'){requireThat(e.DB,'Bind a D1 database named DB.',503);const exists=await one(e,"SELECT id FROM accounts WHERE role='admin'");const nativePushStatus=fcmCredentialStatus(e);return {service:'BuddyHub Hybrid',initialized:!!exists,version:2,metricReports:1,nativePush:nativePushStatus==='ready',nativePushStatus}}
+ if(path==='/'||path==='/health'){requireThat(e.DB,'Bind a D1 database named DB.',503);const exists=await one(e,"SELECT id FROM accounts WHERE role='admin'");const nativePushStatus=fcmCredentialStatus(e);return {service:'BuddyHub Hybrid',initialized:!!exists,version:2,metricReports:1,profilePhotos:1,nativePush:nativePushStatus==='ready',nativePushStatus}}
  if(path==='/setup'&&method==='POST'){
   requireThat(typeof e.SETUP_SECRET==='string'&&e.SETUP_SECRET.length>=24,'Set a private SETUP_SECRET in Cloudflare first.',503);
   const x=await body(req);requireThat(eq(await sha(String(x.secret||'')),await sha(e.SETUP_SECRET)),'Incorrect setup key.',403);requireThat(!await one(e,"SELECT id FROM accounts WHERE role='admin'"),'Admin already configured. Sign in instead.',409);
@@ -404,7 +441,8 @@ async function route(req,e,ctx){
   return session(e,{...a,force_change:0})
  }
  const a=await auth(req,e);
- if(path==='/state'&&method==='GET'){const w=await workspace(e);return {rev:w.rev,state:scope(w.state,a),user:identity(a)}}
+ if(path==='/state'&&method==='GET'){const w=await workspace(e);return {rev:w.rev,state:scope(w.state,a),user:identity(a),photos:await scopedPhotos(e,w.state,a)}}
+ if(path==='/profile/photo'&&method==='POST')return saveProfilePhoto(req,e,a);
  if(path==='/mutate'&&method==='POST')return mutate(req,e,a);
  if(path==='/accounts'&&method==='GET'){admin(a);return {accounts:await all(e,"SELECT id,username,force_change,enabled FROM accounts WHERE role='buddy'")}}
  if(path==='/accounts'&&method==='POST'){
