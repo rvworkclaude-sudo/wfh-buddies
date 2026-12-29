@@ -188,7 +188,7 @@ function scheduleTemplate(rows){return rows.map(x=>({campaignId:x.campaignId,sta
 function pasteSchedule(s,bid,date,template){
  assert(s.mode==="admin","Only administrators can paste schedules.");
  assert(validDate(date)&&Array.isArray(template)&&template.length>0&&template.length<=100,"Copy one or more shifts first.");
- const pending=[];let skipped=0;
+ const pending=[];let skipped=0,overlapping=0;
  for(const row of scheduleTemplate(template)){
   checkCampaign(s,bid,row.campaignId);assert(validTime(row.start)&&validTime(row.end)&&["work","off","leave"].includes(row.kind),"The copied schedule contains an invalid shift.");
   const n={id:id(),buddyId:bid,date,...row},existing=[...s.shifts,...pending].filter(x=>x.buddyId===bid);
@@ -197,15 +197,17 @@ function pasteSchedule(s,bid,date,template){
   assert(!s.punches.some(p=>p.buddyId===bid&&p.date===date&&p.campaignId===n.campaignId),"Attendance already exists for this campaign on the destination date. Edit the schedule manually if needed.");
   const span=n.kind==="work"?shiftSpan(n):null;
   assert(n.kind!=="work"||span.every(Number.isFinite)&&span[1]>span[0],"A pasted shift time does not exist in Eastern Time on the destination date.");
+  let overlaps=false;
   for(const e of existing){
    if(e.date===date&&e.campaignId===n.campaignId&&(n.kind!=="work"||e.kind!=="work"))throw Error("The destination already has a conflicting work, leave or day-off entry. Existing schedules were kept.");
    if(span&&e.kind==="work"&&e.date>=dayAdd(date,-1)&&e.date<=dayAdd(date,1)){
-    const ex=shiftSpan(e);if(ex.every(Number.isFinite)&&Math.min(span[1],ex[1])>Math.max(span[0],ex[0]))throw Error("A copied shift overlaps an existing shift. Existing schedules were kept.");
+    const ex=shiftSpan(e);if(ex.every(Number.isFinite)&&Math.min(span[1],ex[1])>Math.max(span[0],ex[0]))overlaps=true;
    }
   }
+  if(overlaps)overlapping++;
   pending.push(n)
  }
- s.shifts.push(...pending);return {added:pending.length,skipped,shifts:pending}
+ s.shifts.push(...pending);return {added:pending.length,skipped,overlapping,shifts:pending}
 }
 function adjustmentTotals(rows=[]){
  const bonuses=round(rows.reduce((n,a)=>n+Math.max(0,Number(a.amount)||0),0));

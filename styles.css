@@ -902,3 +902,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--accent-dark)}
 .wk-clipboard>div{display:flex;flex-wrap:wrap;align-items:center;gap:5px 8px;min-width:0}.wk-clipboard span{color:var(--muted);overflow-wrap:anywhere}.wk-clipboard .btn{min-height:30px;padding:5px 9px}
 .wk-detail-item>.wk-detail-item-actions{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;flex:0 0 auto;max-width:45%}.wk-detail-item-actions .btn{min-height:32px}.wk-detail-actions{display:flex;flex-wrap:wrap;gap:8px}.wk-detail-actions .btn{width:auto;flex:1 1 135px}
 @media(max-width:520px){.wk-detail-item{flex-wrap:wrap}.wk-detail-item>.wk-detail-item-actions{width:100%;max-width:100%;flex:1 1 100%;justify-content:flex-start}.wk-clipboard{padding:7px 8px}.wk-tools{flex-wrap:wrap}.wk-tools .btn{padding-inline:7px}}
+
+/* Keep the keyboard-selected schedule cell clearly visible in all themes. */
+.wk-slot[data-selected="true"]{outline:2px solid var(--accent);outline-offset:-2px}.wk-key-hint{font-size:11px;color:var(--muted)}
+@media(pointer:coarse){.wk-key-hint{display:none}}
