@@ -2,7 +2,7 @@
 (function(global){
 "use strict";
 const VERSION=1, STORAGE_KEY="buddyhub-offline-v1:"+((global.location&&new URL("./",global.location.href).pathname)||"/"), PREVIOUS_KEY=STORAGE_KEY+"-previous", TZ="Asia/Manila";
-const id=()=>crypto?.randomUUID?.()||Date.now().toString(36)+"-"+Math.random().toString(36).slice(2);
+const id=()=>global.crypto?.randomUUID?.()||Date.now().toString(36)+"-"+Math.random().toString(36).slice(2);
 const iso=()=>new Date().toISOString();
 const dateFmt=new Intl.DateTimeFormat("en-CA",{timeZone:TZ,year:"numeric",month:"2-digit",day:"2-digit"});
 const dateKey=(d=new Date())=>dateFmt.format(new Date(d));
@@ -22,7 +22,11 @@ const validDate=d=>typeof d==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.is
 const validTime=t=>typeof t==="string"&&/^([01]\d|2[0-3]):[0-5]\d$/.test(t);
 const validDateTime=t=>typeof t==="string"&&Number.isFinite(+new Date(t));
 const assert=(v,m)=>{if(!v)throw Error(m)};
-function rangeFor(d,cutoff="semi-monthly"){
+function rangeFor(d,cutoff="semi-monthly",rule=null){
+ if(rule){if(rule.since&&rule.prev&&d<rule.since)return rangeFor(d,"semi-monthly",rule.prev);if((rule.type==="weekly"||rule.type==="biweekly")&&validDate(rule.anchor)){const n=rule.type==="weekly"?7:14,days=Math.floor((+at(d,"00:00")-+at(rule.anchor,"00:00"))/86400000),start=dayAdd(rule.anchor,Math.floor(days/n)*n);return [start,dayAdd(start,n-1)]}
+ if(rule.type==="semimonthly"&&rule.a===15&&rule.b===31){let prefix=d.slice(0,7),day=Number(d.slice(8));let last=dayAdd(dayAdd(prefix+"-28",4).slice(0,7)+"-01",-1);if(d===last)return [last,dayAdd(last,15).slice(0,7)+"-14"];if(day<15){let prev=dayAdd(prefix+"-01",-1);return [prev,prefix+"-14"]}return [prefix+"-15",dayAdd(last,-1)]}
+ cutoff=rule.type==="semimonthly"?"semi-monthly":rule.type||cutoff}
+
  const [y,m,day]=d.split("-").map(Number),prefix=d.slice(0,7),last=new Date(Date.UTC(y,m,0)).getUTCDate();
  if(cutoff==="monthly")return [prefix+"-01",prefix+"-"+last];
  if(cutoff==="weekly"){let wd=at(d,"12:00").getUTCDay();let s=dayAdd(d,-((wd+6)%7));return [s,dayAdd(s,6)]}
@@ -49,10 +53,12 @@ function payRows(s,bid,start,end,cid){
  const b=find(s.buddies,bid);if(!b)return [];
  const punches=s.punches.filter(p=>p.buddyId===bid&&p.date>=start&&p.date<=end).sort((a,b)=>a.in.localeCompare(b.in));let used={},daily=new Set(),occupied={};let result=[];
  for(const p of punches){const c=find(s.campaigns,p.campaignId),a=+new Date(p.in),z=p.out?+new Date(p.out):a,actual=p.out?Math.max(0,(z-a)/60000):0;
+ // Historical daily earnings are immutable source snapshots, not guesses based on current rates.
+ if(p.legacyPay||p.legacyMissingOut){const q=p.legacyPay||{hours:0,amount:0};result.push({...p,buddy:b.name,campaign:c?.name||"Unknown campaign",hours:q.hours,minutes:q.hours*60,actual:actual/60,rate:p.rate,type:p.type,amount:q.amount,late:0,flag:p.legacyMissingOut?"Missing clock-out · review":q.groupPrimary?"Imported daily total":"Included in daily total"});continue}
  const shifts=s.shifts.filter(x=>x.buddyId===bid&&x.campaignId===p.campaignId&&x.date===p.date&&x.kind==="work");
  const intervals=shifts.length?shifts.map(shiftSpan):[[a,z]];const worked=overlapMinutes(a,z,intervals);
  const prior=occupied[p.date]||[];const overlap=overlapMinutes(a,z,prior);occupied[p.date]=[...prior,[a,z]];
- const cap=Math.max(0,(Number(b.limit??8)*60)-(used[p.date]||0));const minutes=Math.min(cap,Math.max(0,worked-overlap));used[p.date]=(used[p.date]||0)+minutes;
+ const cap=Math.max(0,(Number(shifts.find(x=>Number.isFinite(x.legacyLimit))?.legacyLimit??b.limit??8)*60)-(used[p.date]||0));const minutes=Math.min(cap,Math.max(0,worked-overlap));used[p.date]=(used[p.date]||0)+minutes;
  const rate=Number(p.rate??(c?getRate(s,b,c):0))||0,type=p.type??c?.type??"hourly",key=p.date+":"+p.campaignId;
  let amount=type==="hourly"?rate*minutes/60:minutes>0&&(type==="shift"||!daily.has(key))?rate:0;if(minutes>0)daily.add(key);
  let late=shifts.length?Math.max(0,Math.floor((a-Math.min(...intervals.map(x=>x[0])))/60000)):0;
@@ -68,14 +74,14 @@ function payroll(s,bid,start,end,cid){
  const earned=round(rows.reduce((a,r)=>a+r.amount,0)),adjust=round(adjustments.reduce((a,r)=>a+r.amount,0));return {rows,adjustments,hours:rows.reduce((a,r)=>a+r.hours,0),basic:round(basic),future:round(future),earned,adjust,net:round(earned+adjust),deduction:round(Math.max(0,basic-future-earned))}
 }
 function addAudit(s,actor,action,detail,before=null,after=null){s.audit.unshift({id:id(),at:iso(),actor,action,detail,before,after});s.audit=s.audit.slice(0,3000)}
-function currentStatus(s,b,now=new Date()){const d=dateKey(now);let clock=s.punches.find(p=>p.buddyId===b.id&&!p.out);if(clock){let shift=s.shifts.find(x=>x.buddyId===b.id&&x.campaignId===clock.campaignId&&x.date===clock.date&&x.kind==="work");return shift&&+new Date(clock.in)>shiftSpan(shift)[0]+300000?"Clocked in late":"On the clock"}let shifts=s.shifts.filter(x=>x.buddyId===b.id&&x.date===d);if(s.punches.some(p=>p.buddyId===b.id&&p.date===d&&p.out))return "Done today";if(shifts.some(x=>x.kind==="leave"))return "On leave";let work=shifts.filter(x=>x.kind==="work").sort((a,b)=>a.start.localeCompare(b.start));if(!work.length)return "Off today";return +now>shiftSpan(work[0])[0]+300000?"Late / absent":"Not in yet"}
+function currentStatus(s,b,now=new Date()){const d=dateKey(now);let clock=s.punches.find(p=>p.buddyId===b.id&&!p.out&&!p.legacyMissingOut);if(clock){let shift=s.shifts.find(x=>x.buddyId===b.id&&x.campaignId===clock.campaignId&&x.date===clock.date&&x.kind==="work");return shift&&+new Date(clock.in)>shiftSpan(shift)[0]+300000?"Clocked in late":"On the clock"}let shifts=s.shifts.filter(x=>x.buddyId===b.id&&x.date===d);if(s.punches.some(p=>p.buddyId===b.id&&p.date===d&&p.out))return "Done today";if(shifts.some(x=>x.kind==="leave"))return "On leave";let work=shifts.filter(x=>x.kind==="work").sort((a,b)=>a.start.localeCompare(b.start));if(!work.length)return "Off today";return +now>shiftSpan(work[0])[0]+300000?"Late / absent":"Not in yet"}
 function checkCampaign(s,bid,cid){let b=find(s.buddies,bid),c=find(s.campaigns,cid);assert(b&&b.active,"Choose an active Buddy.");assert(c&&b.campaigns.includes(cid),"Select an assigned campaign.");return [b,c]}
-function clockIn(s,bid,cid,now=new Date()){const [b,c]=checkCampaign(s,bid,cid);assert(!s.punches.some(p=>p.buddyId===bid&&!p.out),"Clock out of your active shift first.");let d=dateKey(now);let overnight=s.shifts.find(x=>x.buddyId===bid&&x.campaignId===cid&&x.date===dayAdd(d,-1)&&x.kind==="work"&&+now>=shiftSpan(x)[0]&&+now<shiftSpan(x)[1]);if(overnight)d=overnight.date;const p={id:id(),buddyId:bid,campaignId:cid,date:d,in:now.toISOString(),out:null,rate:getRate(s,b,c),type:c.type,source:s.mode==="buddy"?"buddy-device":"local",updatedAt:iso()};s.punches.push(p);return p}
-function clockOut(s,bid,now=new Date()){const p=s.punches.find(x=>x.buddyId===bid&&!x.out);assert(p,"You are not clocked in.");assert(+now>=+new Date(p.in),"Device time is before your clock-in.");p.out=now.toISOString();p.updatedAt=iso();return p}
+function clockIn(s,bid,cid,now=new Date()){const [b,c]=checkCampaign(s,bid,cid);assert(!s.punches.some(p=>p.buddyId===bid&&!p.out&&!p.legacyMissingOut),"Clock out of your active shift first.");let d=dateKey(now);let overnight=s.shifts.find(x=>x.buddyId===bid&&x.campaignId===cid&&x.date===dayAdd(d,-1)&&x.kind==="work"&&+now>=shiftSpan(x)[0]&&+now<shiftSpan(x)[1]);if(overnight)d=overnight.date;const p={id:id(),buddyId:bid,campaignId:cid,date:d,in:now.toISOString(),out:null,rate:s.shifts.find(x=>x.buddyId===bid&&x.campaignId===cid&&x.date===d&&x.kind==="work")?.legacyRate??getRate(s,b,c),type:s.shifts.find(x=>x.buddyId===bid&&x.campaignId===cid&&x.date===d&&x.kind==="work")?.legacyRateType??c.type,source:s.mode==="buddy"?"buddy-device":"local",updatedAt:iso()};s.punches.push(p);return p}
+function clockOut(s,bid,now=new Date()){const p=s.punches.find(x=>x.buddyId===bid&&!x.out&&!x.legacyMissingOut);assert(p,"You are not clocked in.");assert(+now>=+new Date(p.in),"Device time is before your clock-in.");p.out=now.toISOString();p.updatedAt=iso();return p}
 function savePunch(s,form){let [b,c]=checkCampaign(s,form.buddyId,form.campaignId);assert(validDate(form.date)&&validTime(form.start)&&(!form.end||validTime(form.end)),"Enter valid punch dates and times.");let a=at(form.date,form.start),z=form.end?at(form.date,form.end):null;if(z&&z<=a)z=new Date(+z+86400000);let old=find(s.punches,form.id);
- assert(!s.punches.some(p=>p.id!==form.id&&p.buddyId===b.id&&+new Date(p.in)<(z?+z:Infinity)&&(p.out?+new Date(p.out):Infinity)>+a),"The punch overlaps another time record.");
+ assert(!s.punches.some(p=>p.id!==form.id&&!p.legacyMissingOut&&p.buddyId===b.id&&+new Date(p.in)<(z?+z:Infinity)&&(p.out?+new Date(p.out):Infinity)>+a),"The punch overlaps another time record.");
  const p={id:form.id||id(),buddyId:b.id,campaignId:c.id,date:form.date,in:a.toISOString(),out:z?.toISOString()||null,rate:old?.campaignId===c.id?old.rate:getRate(s,b,c),type:old?.campaignId===c.id?old.type:c.type,edited:true,source:"admin",updatedAt:iso()};upsert(s.punches,p);return p}
-function generateSlip(s,bid,start,end,cid="all"){assert(validDate(start)&&validDate(end)&&start<=end,"Choose a valid pay period.");const b=find(s.buddies,bid);assert(b,"Choose a Buddy.");if(cid!=="all")assert(b.campaigns.includes(cid),"Campaign not assigned.");const old=s.slips.find(x=>x.buddyId===bid&&x.start===start&&x.end===end&&x.campaignId===cid);assert(!old?.paid,"Paid payslips are locked. Mark unpaid first.");const p=payroll(s,bid,start,end,cid);const slip={id:old?.id||id(),buddyId:bid,campaignId:cid,start,end,dueDate:cid==="all"?null:dayAdd(end,find(s.campaigns,cid)?.delay||0),createdAt:iso(),hours:p.hours,basic:p.basic,earned:p.earned,adjust:p.adjust,net:p.net,rows:p.rows,adjustments:p.adjustments,paid:false,sent:old?.sent||false,updatedAt:iso()};upsert(s.slips,slip);return slip}
+function generateSlip(s,bid,start,end,cid="all"){assert(validDate(start)&&validDate(end)&&start<=end,"Choose a valid pay period.");const b=find(s.buddies,bid);assert(b,"Choose a Buddy.");if(cid!=="all")assert(b.campaigns.includes(cid),"Campaign not assigned.");const old=s.slips.find(x=>x.buddyId===bid&&x.start===start&&x.end===end&&x.campaignId===cid);assert(!old?.paid&&!old?.legacyImported,"Imported historical or paid payslips are locked. Review source figures separately.");const p=payroll(s,bid,start,end,cid);const slip={id:old?.id||id(),buddyId:bid,campaignId:cid,start,end,dueDate:cid==="all"?null:dayAdd(end,find(s.campaigns,cid)?.delay||0),createdAt:iso(),hours:p.hours,basic:p.basic,earned:p.earned,adjust:p.adjust,net:p.net,rows:p.rows,adjustments:p.adjustments,paid:false,sent:old?.sent||false,updatedAt:iso()};upsert(s.slips,slip);return slip}
 // Campaign-specific metric definitions, with historical weights kept on each daily report.
 const metricNumber=n=>typeof n==="number"&&Number.isFinite(n)&&n>=0&&n<=1000000;
 const metricRound=n=>Math.round((n+Number.EPSILON)*100)/100;
@@ -233,9 +239,9 @@ function applyBuddy(s,a,ops){
    const c=C.find(s.campaigns,n.campaignId);
    if(old){requireThat(!old.edited&&old.in===n.in&&old.campaignId===n.campaignId&&(!old.out||old.out===n.out),'This record was changed or reviewed by your admin. Ask them to correct it.',409);if(!old.out&&n.out){old.out=new Date(outMs).toISOString();old.updatedAt=iso();old.source='buddy-device / review'};continue}
    requireThat(c&&b.campaigns.includes(c.id),'Campaign not assigned.',403);
-   requireThat(!s.punches.some(p=>p.buddyId===bid&&Date.parse(p.in)<(outMs??Infinity)&&(p.out?Date.parse(p.out):Infinity)>inMs),'Overlapping clock record; ask your admin to review.',409);
+   requireThat(!s.punches.some(p=>p.buddyId===bid&&!p.legacyMissingOut&&Date.parse(p.in)<(outMs??Infinity)&&(p.out?Date.parse(p.out):Infinity)>inMs),'Overlapping clock record; ask your admin to review.',409);
    let d=C.dateKey(new Date(inMs));const overnight=s.shifts.find(x=>x.buddyId===bid&&x.campaignId===c.id&&x.date===C.dayAdd(d,-1)&&x.kind==='work'&&inMs>=C.shiftSpan(x)[0]&&inMs<C.shiftSpan(x)[1]);if(overnight)d=overnight.date;
-   s.punches.push({id,buddyId:bid,campaignId:c.id,date:d,in:new Date(inMs).toISOString(),out:outMs===null?null:new Date(outMs).toISOString(),rate:C.getRate(s,b,c),type:c.type,source:'buddy-device / review',updatedAt:iso()});
+   s.punches.push({id,buddyId:bid,campaignId:c.id,date:d,in:new Date(inMs).toISOString(),out:outMs===null?null:new Date(outMs).toISOString(),rate:s.shifts.find(x=>x.buddyId===bid&&x.campaignId===c.id&&x.date===d&&x.kind==='work')?.legacyRate??C.getRate(s,b,c),type:s.shifts.find(x=>x.buddyId===bid&&x.campaignId===c.id&&x.date===d&&x.kind==='work')?.legacyRateType??c.type,source:'buddy-device / review',updatedAt:iso()});
   } else if(k==='requests'){
    own();requireThat(n&&n.buddyId===bid&&b.campaigns.includes(n.campaignId)&&C.validDate(n.date)&&C.validTime(n.start)&&C.validTime(n.end)&&['Fix punch','Different hours','Add shift','Day off','Time off'].includes(n.type)&&typeof n.note==='string'&&n.note.trim()&&n.note.length<=2000,'Invalid request.');
    if(old){requireThat(old.status==='Pending'&&n.status==='Withdrawn','Only pending requests may be withdrawn.',409);old.status='Withdrawn';old.updatedAt=iso()}
@@ -356,7 +362,7 @@ function reminderCandidates(s,t=now()){
  const items=[];
  for(const sh of s.shifts){
   if(sh.kind!=='work'||!C.find(s.buddies,sh.buddyId)?.active)continue;
-  const [start,end]=C.shiftSpan(sh);if(t<start-300000||t>end||!(t<start+15*60000||t>=end-300000))continue;const p=s.punches.filter(x=>x.buddyId===sh.buddyId&&x.campaignId===sh.campaignId&&x.date===sh.date),active=p.some(x=>!x.out),clocked=p.some(x=>Date.parse(x.in)<end&&(x.out?Date.parse(x.out):Infinity)>start);
+  const [start,end]=C.shiftSpan(sh);if(t<start-300000||t>end||!(t<start+15*60000||t>=end-300000))continue;const p=s.punches.filter(x=>x.buddyId===sh.buddyId&&x.campaignId===sh.campaignId&&x.date===sh.date),active=p.some(x=>!x.out&&!x.legacyMissingOut),clocked=p.some(x=>!x.legacyMissingOut&&Date.parse(x.in)<end&&(x.out?Date.parse(x.out):Infinity)>start);
   let name=C.find(s.campaigns,sh.campaignId)?.name||'your campaign',startLabel=C.fmtTime(new Date(start)),endLabel=C.fmtTime(new Date(end));
   function add(kind,due,expiry,title,body){if(t>=due&&t<expiry)items.push({account:sh.buddyId,key:'shift:'+sh.id+':'+kind+':'+start+':'+end,due,expiry,payload:{title,body,tag:'shift:'+sh.id+':'+kind,page:'Today'}})}
   if(!clocked)add('before',start-300000,start,'Shift starts in 5 minutes',name+' · scheduled at '+startLabel+' PHT. Get ready to clock in.');
