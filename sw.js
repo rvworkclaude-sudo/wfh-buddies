@@ -1,8 +1,8 @@
 /* Offline shell, scoped to the exact deployment path (including GitHub Pages repository). */
 const SCOPE=new URL("./",self.location.href).pathname;
 const PREFIX="buddyhub-offline-shell:"+SCOPE+":";
-const CACHE=PREFIX+"hybrid-v20";
-const FILES=["./","./index.html","./styles.css?v=hybrid20","./compat.js?v=hybrid20","./core.js?v=hybrid20","./cloud.js?v=hybrid20","./app.js?v=hybrid20","./timezone.js?v=hybrid20","./manifest.webmanifest","./icon-192.png","./icon-512.png","./maskable-512.png"];
+const CACHE=PREFIX+"hybrid-v21";
+const FILES=["./","./index.html","./styles.css?v=hybrid21","./compat.js?v=hybrid21","./core.js?v=hybrid21","./cloud.js?v=hybrid21","./app.js?v=hybrid21","./timezone.js?v=hybrid21","./manifest.webmanifest","./icon-192.png","./icon-512.png","./maskable-512.png"];
 const absolute=FILES.map(f=>new URL(f,self.location.href).href);
 self.addEventListener("install",event=>{event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(FILES.map(f=>new Request(f,{cache:"reload"})))).then(()=>self.skipWaiting()))});
 self.addEventListener("activate",event=>{event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key.startsWith(PREFIX)&&key!==CACHE).map(key=>caches.delete(key)))).then(()=>self.clients.claim()))});

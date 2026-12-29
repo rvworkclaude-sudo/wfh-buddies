@@ -5,7 +5,7 @@ const E=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt
 const $=id=>document.getElementById(id);
 const ICONS={logout:"M10 17l5-5-5-5m5 5H3m10-9h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6",home:"M3 12l9-9 9 9M5 10v11h5v-7h4v7h5V10",live:"M2 12h4l3-8 5 16 3-8h5",clock:"M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zm0-16v6l4 2",calendar:"M3 5h18v16H3zM8 2v6m8-6v6M3 10h18",wallet:"M3 5h16v14H3zM19 9h3v6h-7V9zM3 5V3h15",users:"M9 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-7 9v-3a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v3m1-16a4 4 0 0 1 0 7m3 9v-3a5 5 0 0 0-3-5",chat:"M21 11a9 9 0 0 1-9 9H3l2-5a9 9 0 1 1 16-4zM8 11h.01m4 0h.01m4 0h.01",check:"M5 12l4 4L19 6",clipboard:"M8 4H4v18h16V4h-4M8 2h8v5H8zM8 14l3 3 5-6",chart:"M3 3v18h18M7 17v-6m5 6V5m5 12V9",target:"M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zm0-5a5 5 0 1 0 0-10 5 5 0 0 0 0 10zm0-5h.01",gift:"M3 8h18v5H3zM5 13v9h14v-9M12 8v14M12 8c-5 0-7-5-3-5 2 0 3 5 3 5zm0 0c5 0 7-5 3-5-2 0-3 5-3 5z",shield:"M12 2l8 4v6c0 5-4 9-8 10-4-1-8-5-8-10V6l8-4zm-4 10l3 3 5-6",gear:"M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zm0-6v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2",notes:"M5 3h14v18H5zM8 8h8m-8 4h8m-8 4h5",download:"M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5",upload:"M12 16V4m-5 5 5-5 5 5M4 18v3h16v-3",chevron:"M9 6l6 6-6 6",left:"M15 6l-6 6 6 6",plus:"M12 5v14M5 12h14",search:"M10 18a8 8 0 1 0 0-16 8 8 0 0 0 0 16zm6-2 6 6",bell:"M5 17h14l-2-3V8a5 5 0 0 0-10 0v6l-2 3zm5 3h4",menu:"M4 6h16M4 12h16M4 18h16",x:"M6 6l12 12M6 18L18 6",play:"M8 5l12 7-12 7z",stop:"M6 6h12v12H6z",moon:"M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11",sun:"M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2",edit:"M3 21l6-1L21 8l-5-5L4 15zM13 6l5 5",trash:"M6 7l1 14h10l1-14M3 7h18M9 7V3h6v4M10 11v6m4-6v6",alert:"M12 2l10 19H2zM12 9v5m0 3h.01",brief:"M3 7h18v14H3zM8 7V3h8v4M3 13h18m-11-2v4h4v-4",file:"M5 2h9l5 5v15H5zm9 0v6h5M8 12h8m-8 4h8",send:"M22 2l-8 20-4-9-8-4zM10 13L22 2",device:"M7 2h10v20H7zM10 18h4",swap:"M3 7h18l-4-4m4 4-4 4M21 17H3l4-4m-4 4 4 4",lock:"M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4",cloud:"M6 18a5 5 0 0 1-1-10 7 7 0 0 1 13-2 6 6 0 0 1 0 12zM9 13l2 2 4-4",dots:"M5 12h.01m7 0h.01m7 0h.01",wifi:"M2 8a15 15 0 0 1 20 0M5 12a10 10 0 0 1 14 0m-11 4a5 5 0 0 1 8 0m-4 4h.01"};
 function icon(name,size=19){return '<svg width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+(ICONS[name]||ICONS.dots)+'"/></svg>'}
-const adminNav=[["Overview","home"],["Live board","live"],["Time records","clock"],["Requests","clipboard"],["Schedules","calendar"],["Campaigns","brief"],["Payroll","wallet"],["Incentives","gift"],["Reports","chart"],["Metrics","target"],["Buddies","users"],["Messages","chat"],["Data exchange","cloud"],["Audit log","shield"],["Settings","gear"]];
+const adminNav=[["Overview","home"],["Live board","live"],["Time records","clock"],["Requests","clipboard"],["Schedules","calendar"],["Campaigns","brief"],["Payroll","wallet"],["Incentives","gift"],["Reports","chart"],["Metrics","target"],["Buddies","users"],["Buddy portal","users"],["Messages","chat"],["Data exchange","cloud"],["Audit log","shield"],["Settings","gear"]];
 const buddyNav=[["Today","home"],["Calendar","calendar"],["My pay","wallet"],["My metrics","target"],["Messages","chat"],["Data exchange","cloud"],["Vault & notes","notes"],["Settings","gear"]];
 const palette=["#6958d7","#168f81","#e79a41","#3887cb","#d76291","#9858c4"];
 const H=window.BuddyCloud;
@@ -60,6 +60,7 @@ async function connectWorkspace(){
  }catch(err){cloud.loginNote=err.message;if(err.status===401||err.status===403){H.abandon();void stopNative();cloud.loaded=false;cloud.queue=[];state=C.empty()}render()}
 }
 function saveCloud(next){
+ if(ui.page==="Buddy portal")throw Error("Buddy portal is read-only. Return to an admin page to make changes.");
  C.validateState(next);next.updatedAt=C.iso();
  if(!signedIn())throw Error("Sign in first.");
  if(H.session.user.role==="admin"){
@@ -187,6 +188,8 @@ function cloudExchange(){
 }
 let ui={metricDate:C.dateKey(),chatDrafts:{},page:state.mode==="buddy"?"Today":"Overview",preview:"",drawer:false,search:"",campaign:"all",buddy:"all",range:C.rangeFor(C.dateKey()),week:scheduleWeekStart(C.dateKey()),schedulePage:0,scheduleInsightsOpen:null,month:C.dateKey().slice(0,7),selectedDate:C.dateKey(),chatTo:"team",chatTab:"Team",clockCampaign:"",theme:state.settings?.theme||"Light",offlineReady:false,installPrompt:null,importKind:"",notesKey:"",notesUnlocked:false,notes:[]};
 let modal=null,toastTimer;
+let portal=null;
+const portalTabs=[["Today","home"],["Calendar","calendar"],["My pay","wallet"],["My metrics","target"],["Messages","chat"]];
 const manager=()=>H.session?.user.role==="admin"&&state.mode==="admin";
 const me=()=>C.find(state.buddies,state.selfId);
 const actor=()=>manager()?state.owner.name:me()?.name||"Buddy";
@@ -202,9 +205,9 @@ const formatMode=x=>({hourly:"Hourly",daily:"Daily",shift:"Per shift","semi-mont
 const safeColor=c=>/^#[0-9a-f]{6}$/i.test(c)?c:"#6958d7";
 const m=C.money, h=C.hour;
 function save(next){saveCloud(next)}
-function tx(fn,success="Saved"){try{const next=structuredClone(state);const value=fn(next);save(next);render();if(success)toast(manager()?"Sending to shared workspace…":navigator.onLine?"Saved on device · syncing…":"Saved offline · sync when online");return {ok:true,value}}catch(e){toast(e.message,true);renderStatus();return {ok:false}}}
+function tx(fn,success="Saved"){try{if(ui.page==="Buddy portal")throw Error("Buddy portal is read-only.");const next=structuredClone(state);const value=fn(next);save(next);render();if(success)toast(manager()?"Sending to shared workspace…":navigator.onLine?"Saved on device · syncing…":"Saved offline · sync when online");return {ok:true,value}}catch(e){toast(e.message,true);renderStatus();return {ok:false}}}
 function toast(message,error=false){clearTimeout(toastTimer);toastRoot.innerHTML='<div class="toast '+(error?"error":"")+'">'+icon(error?"alert":"check",20)+'<span>'+E(message)+'</span><button class="iconbtn" data-action="dismiss-toast" aria-label="Dismiss">'+icon("x",16)+'</button></div>';toastTimer=setTimeout(()=>toastRoot.innerHTML="",4500)}
-function nav(page){if(signedIn()&&!(manager()?adminNav:buddyNav).some(x=>x[0]===page))return;ui.page=page;ui.drawer=false;ui.search="";ui.buddy="all";ui.campaign="all";render();window.scrollTo({top:0,behavior:"instant"})}
+function nav(page){if(signedIn()&&!(manager()?adminNav:buddyNav).some(x=>x[0]===page))return;if(ui.page==="Buddy portal"&&page!=="Buddy portal"){portal=null;closeModal()}ui.page=page;ui.drawer=false;ui.search="";ui.buddy="all";ui.campaign="all";render();window.scrollTo({top:0,behavior:"instant"})}
 function avatar(n,i=0,size=36,photo=null){const color=palette[Math.abs(Number(i)||0)%palette.length],valid=C.validProfilePhoto(photo);return '<span class="avatar'+(valid?' avatar-photo':'')+'" style="--avatar:'+color+';width:'+size+'px;height:'+size+'px">'+(valid?'<img src="'+E(photo)+'" alt="" decoding="async">':E(C.initials(n)))+'</span>'}
 // Photos are read from the server's separate thumbnail store, not payroll or backup data.
 let photoAccount="",photoFeature=false,profilePhotos=new Map();
@@ -322,7 +325,7 @@ function render(){
  document.documentElement.dataset.page=ui.page==="Messages"?"messages":ui.page==="Settings"?"settings":ui.page==="Schedules"?"schedules":"workspace";
  document.documentElement.dataset.theme=(ui.theme||"Light").toLowerCase();
  const navs=manager()?adminNav:buddyNav, pending=state.requests.filter(r=>r.status==="Pending"&&(manager()||r.buddyId===me()?.id)).length;
- const sections=navs.map(([l,i],n)=>((manager()&&[0,5,10,13].includes(n))||!manager()&&n===0?'<div class="navgroup">'+(manager()?({0:"WORKSPACE",5:"MANAGEMENT",10:"TEAM",13:"PREFERENCES"}[n]):"MY WORKSPACE")+'</div>':"")+'<button class="navitem '+(ui.page===l?"active":"")+'" data-action="nav" data-page="'+E(l)+'">'+icon(i,19)+'<span>'+E(l==="Data exchange"?"Sync center":l)+'</span>'+(l==="Requests"&&pending?'<b>'+pending+'</b>':"")+'</button>').join("");
+ const sections=navs.map(([l,i],n)=>((manager()&&[0,5,10,14].includes(n))||!manager()&&n===0?'<div class="navgroup">'+(manager()?({0:"WORKSPACE",5:"MANAGEMENT",10:"TEAM",14:"PREFERENCES"}[n]):"MY WORKSPACE")+'</div>':"")+'<button class="navitem '+(ui.page===l?"active":"")+'" data-action="nav" data-page="'+E(l)+'">'+icon(i,19)+'<span>'+E(l==="Data exchange"?"Sync center":l)+'</span>'+(l==="Requests"&&pending?'<b>'+pending+'</b>':"")+'</button>').join("");
  const title=manager()?state.owner.name:me()?.name||"Buddy";
  const mobile=manager()?[["Overview","home","Home"],["Live board","live","Live"],["Payroll","wallet","Pay"],["Data exchange","cloud","Sync"]]:[["Today","home","Today"],["Calendar","calendar","Calendar"],["My pay","wallet","Pay"],["Messages","chat","Chat"]];
  root.innerHTML='<div class="app-shell '+(ui.page==="Messages"?"chat-page":ui.page==="Settings"?"settings-page":ui.page==="Schedules"?"schedule-page":"")+'">'+(ui.drawer?'<div class="mobile-overlay" data-action="drawer-close"></div>':"")+'<aside class="sidebar '+(ui.drawer?"draweropen":"")+'"><div class="brand"><div class="brandmark">b<span>.</span></div><div><strong>buddyhub<span>.</span></strong><small>WFH BUDDIES</small></div>'+ib("Close menu","drawer-close","x")+'</div><div class="workspace"><div class="workspaceicon">'+icon("brief",20)+'</div><div><strong>WFH Buddies</strong><small>'+E(manager()?"Admin workspace":"Buddy workspace")+'</small></div></div><div class="navscroll">'+sections+'</div><div class="sidebarfoot">'+''+'<button class="usercard" data-action="nav" data-page="Settings">'+myAvatar(39)+'<div><strong>'+E(title)+'</strong><small>'+E(manager()?"Administrator":"Buddy")+'</small></div>'+icon("dots",17)+'</button><div class="local-save">'+icon("shield",14)+'<span id="storage-status">'+(storageReady?cloudDiffStatus():"Storage error")+'</span></div>'+btn("Log out","cloud-logout","logout","logout-btn sidebar-logout")+'</div></aside><div class="main"><header class="topbar">'+ib("Open navigation","drawer","menu")+'<div class="breadcrumb"><span>Workspace</span>'+icon("chevron",14)+'<strong>'+E(ui.page==="Data exchange"?"Sync center":ui.page)+'</strong></div><div class="topactions">'+(ui.preview?badge("Buddy preview","amber"):"")+'<span class="network" id="network-status"></span>'+timezoneSelect(true)+(ui.page==="Settings"?btn("Log out","cloud-logout","logout","logout-btn header-logout"):ib("Toggle theme","toggle-theme",ui.theme==="Dark"?"sun":"moon"))+(androidApp()?"":ib("Install app","install","device"))+'<span class="topdivider"></span><button class="topprofile" data-action="nav" data-page="Settings">'+myAvatar(34)+'<span>'+E(title.split(" ")[0])+'</span></button></div></header><main class="maincontent">'+(storageError?'<div class="notice danger-notice">'+icon("alert",20)+'<span>'+E(storageError)+'</span>'+btn("Download backup","backup","download")+'</div>':"")+(state.demo&&manager()?'<div class="demo-banner"><span class="demobadge">DEMO</span><span>Explore with sample data. Create a real workspace when you are ready.</span>'+link("Start fresh","start-fresh")+'</div>':"")+(state.mode==="buddy"?'<div class="local-banner">'+icon("swap",17)+' <span>Your personal Buddy workspace · changes sync when connected.</span></div>':"")+pageContent()+'</main><footer class="footer"><span>BuddyHub · WFH Buddies</span><span>Web app · v1.7</span></footer></div><nav class="bottomnav">'+mobile.map(([l,i,t])=>'<button class="'+(ui.page===l?"active":"")+'" data-action="nav" data-page="'+E(l)+'">'+icon(i,21)+'<span>'+E(t)+'</span></button>').join("")+'<button data-action="drawer">'+icon("menu",21)+'<span>More</span></button></nav></div>';
@@ -347,6 +350,7 @@ function pageContent(){
  if(page==="Reports")return reports();
  if(page==="Metrics"||page==="My metrics")return metrics();
  if(page==="Buddies")return team();
+ if(page==="Buddy portal")return buddyPortal();
  if(page==="Messages")return messages();
  if(page==="Data exchange")return cloudExchange();
  if(page==="Audit log")return audit();
@@ -568,7 +572,104 @@ function updateMetricPreview(){
  box.innerHTML='<div class="metric-summary metric-preview">'+metricProgress("Daily total",v,p.dailyTarget,p.unit)+metricProgress("Week after saving",C.metricRound(p.other+v),p.weeklyTarget,p.unit)+'<div class="metric-caption">'+E(C.shortDate(p.start)+" – "+C.shortDate(p.end))+'</div></div>';
 }
 
-function team(){let bs=state.buddies.filter(b=>b.name.toLowerCase().includes(ui.search.toLowerCase()));return heading("Buddies","Manage team profiles, assignment rates, daily limits and seats.",btn("Add Buddy","edit-buddy","plus","primary"))+panel("Team directory",bs.length+" Buddies",table(["Buddy","Campaigns & rates","Daily limit","Status","Actions"],bs.map(b=>[person(b.id),b.campaigns.map(c=>'<div class="assignment">'+tag(c)+'<small>'+m(b.rates?.[c]??camp(c)?.rate??0)+'</small></div>').join(""),h(b.limit),status(b.active?"Active":"Inactive"),'<div class="actions">'+btn("Edit","edit-buddy","edit","secondary",{id:b.id})+btn("Login account","cloud-account","lock","secondary",{id:b.id})+'</div>'])), '<div class="searchfield">'+icon("search",17)+input("search",ui.search,"search",'data-filter="search" placeholder="Find a Buddy"')+'</div>')+panel("Seat plan","Assign seats in Buddy profiles.",'<div class="seats">'+bs.filter(b=>b.seat).map(b=>'<div class="seat"><span>'+E(b.seat)+'</span>'+profileAvatar(b.id)+'<strong>'+E(b.name)+'</strong></div>').join("")+'</div>',btn(state.seatVisible?"Hide from Buddies":"Show to Buddies","seat-toggle"))}
+
+// This is an admin-only preview, never a login or token switch.
+// Keep the projection and the selected page's filters separate from the admin workspace.
+function newPortal(id){
+ const date=today();
+ return {id,view:"Today",month:date.slice(0,7),selectedDate:date,metricDate:date,range:C.rangeFor(date),campaign:"all",buddy:"all",search:"",clockCampaign:"",messageChannel:"admin"};
+}
+function portalMember(){
+ if(!manager())return null;
+ if(!portal||!buddy(portal.id))portal=state.buddies.length?newPortal(state.buddies.find(b=>b.active)?.id||state.buddies[0].id):null;
+ return portal?buddy(portal.id):null;
+}
+function portalOpen(id){
+ if(!manager()||!signedIn())return;
+ const b=buddy(id);if(!b)throw Error("Buddy profile not found.");
+ closeModal();portal=newPortal(b.id);nav("Buddy portal");
+}
+function portalProjection(){
+ const b=portalMember();C.assert(b,"No Buddy selected.");
+ const snapshot=C.buddyPacket(state,b.id).state;
+ // Match the Buddy /state response, except encrypted vaults and device preferences are excluded.
+ snapshot.events=state.events.filter(x=>x.buddyId===b.id);
+ // Show only conversations the administrator participates in (or the team can see).
+ snapshot.messages=snapshot.messages.filter(x=>x.to==="team"||x.from==="admin"&&x.to===b.id||x.from===b.id&&x.to==="admin");
+ return snapshot;
+}
+function withPortalView(fn){
+ const snapshot=portalProjection(),adminState=state,adminUI=ui;
+ // The existing Buddy renderers are synchronous. Restore the admin state even if rendering fails.
+ try{state=snapshot;ui={...portal,page:portal.view,theme:adminUI.theme};return fn(snapshot)}
+ finally{state=adminState;ui=adminUI}
+}
+const portalReadActions=new Set(["nav","month-prev","month-next","month-today","day-select","view-cycle","view-slip"]);
+function readonlyPortalMarkup(html){
+ // All interpolated user values are HTML-escaped by the existing renderers.
+ // Allow only navigation and inspection; disable every other rendered button.
+ return html.replace(/<button\b[^>]*>/g,tag=>{
+  const action=tag.match(/\bdata-action="([^"]+)"/)?.[1];
+  if(action&&portalReadActions.has(action))return tag.replace('data-action="'+action+'"','data-action="portal-'+action+'"');
+  return tag.replace(/\sdata-action="[^"]+"/g,"").replace(/>$/,' disabled aria-disabled="true">');
+ }).replace(/data-filter="([^"]+)"/g,(_,k)=>'data-filter="portal-'+k+'"');
+}
+function portalMessages(){
+ const id=me()?.id,channel=portal.messageChannel;
+ const rows=state.messages.filter(x=>channel==="team"?x.to==="team":x.from==="admin"&&x.to===id||x.from===id&&x.to==="admin");
+ return heading("Messages","Read-only team and administrator conversations.")+
+ panel(channel==="team"?"Team lounge":"Administrator conversation",rows.length+" messages",rows.length?'<div class="portal-conversation">'+rows.slice().sort((a,b)=>a.at.localeCompare(b.at)).map(x=>'<div class="portal-message"><div class="person">'+profileAvatar(x.from,32)+'<div><strong>'+E(name(x.from))+'</strong><small>'+displayTime(x.at)+'</small></div></div><div class="portal-message-body">'+E(x.body)+'</div></div>').join("")+'</div>':empty("No messages in this conversation","Shared messages will appear here."),'<div class="actions">'+btn("Admin","portal-message-channel","chat",channel==="admin"?"primary":"secondary",{channel:"admin"})+btn("Team","portal-message-channel","users",channel==="team"?"primary":"secondary",{channel:"team"})+'</div>');
+}
+function buddyPortal(){
+ if(!manager())return empty("Administrator access required");
+ const b=portalMember();
+ if(!b)return heading("Buddy portal","Preview any Buddy's workspace.")+empty("No Buddies yet","Add a Buddy to open their portal.");
+ const headings=heading("Buddy portal","Inspect the shared records as a Buddy sees them.",btn("Back to Buddies","nav","left","secondary",{page:"Buddies"}));
+ const picker='<section class="portal-toolbar"><div class="portal-person">'+profileAvatar(b.id,44)+'<div><strong>'+E(b.name)+'</strong><small>'+E(b.active?"Active Buddy":"Inactive Buddy")+' · Read-only preview</small></div></div>'+field("Viewing Buddy",select("portalBuddy",state.buddies.map(x=>[x.id,x.name+(x.active?"":" (inactive)")]),b.id,'data-filter="portal-member"'))+'</section>';
+ const tabs='<nav class="portal-tabs" aria-label="Buddy portal pages">'+portalTabs.map(([label,ic])=>'<button type="button" class="portal-tab '+(portal.view===label?"active":"")+'" data-action="portal-tab" data-view="'+E(label)+'" '+(portal.view===label?'aria-current="page"':"")+'>'+icon(ic,18)+'<span>'+E(label)+'</span></button>').join("")+'</nav>';
+ const content=withPortalView(()=>portal.view==="Messages"?portalMessages():readonlyPortalMarkup(({Today:buddyToday,Calendar:calendar,"My pay":myPay,"My metrics":metrics}[portal.view]||buddyToday)()));
+ return headings+picker+'<div class="portal-notice">'+icon("lock",17)+'<span>Read-only. You are still signed in as administrator. Device settings and private vaults are not included.</span></div>'+tabs+'<div class="portal-content">'+content+'</div>';
+}
+function portalNavigate(view){
+ if(!portalTabs.some(x=>x[0]===view))return;
+ portal.view=view;portal.campaign="all";closeModal();render();
+}
+function portalAction(action,d){
+ if(!manager()||ui.page!=="Buddy portal"||!portalMember())return;
+ switch(action){
+ case "portal-tab":portalNavigate(d.view);return;
+ case "portal-nav":portalNavigate(d.page);return;
+ case "portal-month-prev":portal.month=C.dayAdd(portal.month+"-01",-1).slice(0,7);break;
+ case "portal-month-next":portal.month=C.dayAdd(portal.month+"-01",32).slice(0,7);break;
+ case "portal-month-today":portal.month=today().slice(0,7);portal.selectedDate=today();break;
+ case "portal-day-select":if(C.validDate(d.date))portal.selectedDate=d.date;break;
+ case "portal-view-cycle":{const c=camp(d.id);if(!c||!buddy(portal.id)?.campaigns.includes(c.id))return;portal.range=C.rangeFor(today(),c.cutoff,c.legacyCutoff);portal.campaign=c.id;break}
+ case "portal-view-slip":{
+  const body=withPortalView(s=>{const slip=C.find(s.slips,d.id);return slip?slipMarkup(slip):null});
+  if(body)dialog("Payslip · read-only",body+btn("Close","modal-close"),null,{},true);
+  else toast("This payslip is not visible to the selected Buddy.",true);
+  return;
+ }
+ case "portal-message-channel":if(["admin","team"].includes(d.channel))portal.messageChannel=d.channel;break;
+ default:return;
+ }
+ render();
+}
+function portalFilter(k,v){
+ if(!manager()||ui.page!=="Buddy portal"||!portalMember())return;
+ switch(k){
+ case "portal-member":if(buddy(v)){closeModal();portal=newPortal(v)}break;
+ case "portal-campaign":if(v==="all"||buddy(portal.id)?.campaigns.includes(v)){portal.campaign=v;if(v!=="all"&&portal.view==="My pay"){let c=camp(v);if(c)portal.range=C.rangeFor(today(),c.cutoff,c.legacyCutoff)}}break;
+ case "portal-from":if(C.validDate(v))portal.range[0]=v;break;
+ case "portal-to":if(C.validDate(v))portal.range[1]=v;break;
+ case "portal-metric-date":if(C.validDate(v)&&v<=today())portal.metricDate=v;break;
+ case "portal-clock-campaign":if(buddy(portal.id)?.campaigns.includes(v))portal.clockCampaign=v;break;
+ default:return;
+ }
+ if(portal.range[0]>portal.range[1])portal.range[1]=portal.range[0];render();
+}
+
+function team(){let bs=state.buddies.filter(b=>b.name.toLowerCase().includes(ui.search.toLowerCase()));return heading("Buddies","Manage team profiles, assignment rates, daily limits and seats.",btn("Add Buddy","edit-buddy","plus","primary"))+panel("Team directory",bs.length+" Buddies",table(["Buddy","Campaigns & rates","Daily limit","Status","Actions"],bs.map(b=>[person(b.id),b.campaigns.map(c=>'<div class="assignment">'+tag(c)+'<small>'+m(b.rates?.[c]??camp(c)?.rate??0)+'</small></div>').join(""),h(b.limit),status(b.active?"Active":"Inactive"),'<div class="actions">'+btn("Edit","edit-buddy","edit","secondary",{id:b.id})+btn("View portal","portal-open","device","primary",{id:b.id})+btn("Login account","cloud-account","lock","secondary",{id:b.id})+'</div>'])), '<div class="searchfield">'+icon("search",17)+input("search",ui.search,"search",'data-filter="search" placeholder="Find a Buddy"')+'</div>')+panel("Seat plan","Assign seats in Buddy profiles.",'<div class="seats">'+bs.filter(b=>b.seat).map(b=>'<div class="seat"><span>'+E(b.seat)+'</span>'+profileAvatar(b.id)+'<strong>'+E(b.name)+'</strong></div>').join("")+'</div>',btn(state.seatVisible?"Hide from Buddies":"Show to Buddies","seat-toggle"))}
 function audit(){return heading("Audit log","Local administrative changes with timestamps and before/after values.",btn("Export CSV","export-audit","download"))+panel("Activity history","",table(["Timestamp","Actor","Event","Detail","Changes"],state.audit.slice(0,300).map(a=>[E(a.at.slice(0,19).replace("T"," ")+" UTC"),E(a.actor),E(a.action),E(a.detail),a.before||a.after?btn("Details","audit-detail","file","secondary",{id:a.id}):"—"]),"No changes recorded"))}
 function buddyToday(){let b=me();if(!b)return heading("Today","Select a Buddy from View as.")+empty("No Buddy selected");const d=today(),open=state.punches.find(p=>p.buddyId===b.id&&!p.out&&!p.legacyMissingOut),shifts=state.shifts.filter(s=>s.buddyId===b.id&&s.date===d),punches=C.payRows(state,b.id,d,d),pay=C.payroll(state,b.id,...ui.range),assigned=allowedCamps();if(!assigned.some(c=>c.id===ui.clockCampaign))ui.clockCampaign=(assigned.find(c=>c.id===b.legacyEmployee?.default_campaign_id)||assigned[0])?.id||"";const greeting=Number(Z.clock(new Date(),displayZone).slice(0,2))<12?"Good morning":Number(Z.clock(new Date(),displayZone).slice(0,2))<18?"Good afternoon":"Good evening";
  return heading(greeting+", "+b.name.split(" ")[0]+"!",C.fmtDate(d)+" · Eastern work date")+
@@ -603,7 +704,7 @@ function vaultId(){return "vault-"+(me()?.id||"admin")}
 async function unlockVault(pass){C.assert(crypto.subtle,"Use HTTPS or localhost to unlock encrypted notes.");C.assert(pass.length>=8,"Use a passphrase of at least 8 characters.");const stored=C.find(state.notes,vaultId());let notes=[];if(stored){const key=await keyFor(pass,dec(stored.salt)),plain=await crypto.subtle.decrypt({name:"AES-GCM",iv:dec(stored.iv)},key,dec(stored.data));notes=JSON.parse(new TextDecoder().decode(plain))}ui.notesUnlocked=true;ui.notesKey=pass;ui.notes=notes;render()}
 async function saveVault(notes){const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12)),key=await keyFor(ui.notesKey,salt),data=await crypto.subtle.encrypt({name:"AES-GCM",iv},key,new TextEncoder().encode(JSON.stringify(notes)));const r=tx(s=>C.upsert(s.notes,{id:vaultId(),salt:enc(salt),iv:enc(iv),data:enc(data)}),"Encrypted vault saved");if(r.ok){ui.notes=notes;render()}return r.ok}
 function notes(){return heading("Vault & notes","Passphrase-encrypted records stored on this device.")+panel(ui.notesUnlocked?"Private workspace":"Unlock your vault",ui.notesUnlocked?"Keep your passphrase safe.":"The passphrase cannot be recovered.",ui.notesUnlocked?'<div class="panelpad actions">'+btn("New note","new-note","plus")+btn("New login","new-login","plus","primary")+btn("Lock","lock-vault","lock")+'</div>'+(ui.notes.length?ui.notes.map(n=>'<div class="note"><div>'+badge(n.kind)+'<h3>'+E(n.title)+'</h3>'+(n.kind==="Note"?'<p>'+E(n.body)+'</p>':'<p>'+E(n.username)+'</p><p>•••••••• '+link("Copy password","copy-password",{id:n.id})+'</p><p>'+E(n.url)+'</p>')+'</div>'+ib("Delete","delete-note","trash",{id:n.id})+'</div>').join(""):empty("Nothing saved yet")):'<form class="vaultlogin" id="vault-unlock">'+icon("lock",35)+field("Private passphrase",input("pass","","password",'required minlength="8" autocomplete="off" placeholder="At least 8 characters"'))+'<button class="btn primary" type="submit">Unlock or create vault</button></form>')}
-function updateClock(){let el=$("current-clock");if(el){const now=new Date();el.textContent=Z.clock(now,displayZone);let label=$("current-clock-zone");if(label)label.textContent=Z.fullDate(now,displayZone)+" · "+Z.abbreviation(now,displayZone);}let t=$("elapsed-clock");if(t){let p=state.punches.find(p=>p.buddyId===me()?.id&&!p.out&&!p.legacyMissingOut);if(p){let s=Math.max(0,Math.floor((Date.now()-+new Date(p.in))/1000));t.textContent=[Math.floor(s/3600),Math.floor(s/60)%60,s%60].map(n=>String(n).padStart(2,"0")).join(":")}}}
+function updateClock(){let el=$("current-clock");if(el){const now=new Date();el.textContent=Z.clock(now,displayZone);let label=$("current-clock-zone");if(label)label.textContent=Z.fullDate(now,displayZone)+" · "+Z.abbreviation(now,displayZone);}let t=$("elapsed-clock");if(t){let p=state.punches.find(p=>p.buddyId===(ui.page==="Buddy portal"?portal?.id:me()?.id)&&!p.out&&!p.legacyMissingOut);if(p){let s=Math.max(0,Math.floor((Date.now()-+new Date(p.in))/1000));t.textContent=[Math.floor(s/3600),Math.floor(s/60)%60,s%60].map(n=>String(n).padStart(2,"0")).join(":")}}}
 function prettyOptions(items){return items.map(v=>[v,formatMode(v)])}
 function dialog(title,body,submit="Save changes",data={},wide=false){modal={...data,title};modalRoot.innerHTML='<div class="modalback" data-action="modal-back"><section class="modal '+(wide?"wide":"")+'" role="dialog" aria-modal="true" aria-label="'+E(title)+'"><div class="modalhead"><h2>'+E(title)+'</h2>'+ib("Close","modal-close","x")+'</div>'+(submit?'<form id="modal-form"><div class="modalbody">'+body+'</div><div class="modalfoot">'+btn("Cancel","modal-close")+'<button type="submit" class="btn primary">'+E(submit)+'</button></div></form>':'<div class="modalbody">'+body+'</div>')+'</section></div>';requestAnimationFrame(()=>modalRoot.querySelector("input,select,textarea,button")?.focus())}
 function closeModal(){modal=null;modalRoot.innerHTML=""}
@@ -647,7 +748,7 @@ fileInput.addEventListener("change",async()=>{let f=fileInput.files?.[0];if(!f)r
  else if(ui.importKind==="buddy"){let next=C.enterBuddy(data,state);confirmModal("Import Buddy package?","Open the Buddy workspace for "+next.buddies[0].name+". Your current data is backed up first; existing pending work is preserved for the same Buddy.",()=>{try{exportBackup();save(next);resetUI();toast("Buddy package imported");return true}catch(e){toast(e.message,true);return false}},"Import package")}
  else if(ui.importKind==="submission"){let test=structuredClone(state),counts=C.mergeSubmission(test,data);confirmModal("Import submission from "+name(data.buddyId)+"?","Review imported records in payroll before paying. "+counts.punches+" punch updates, "+counts.requests+" requests, "+counts.metrics+" metrics, "+counts.messages+" messages. "+counts.skipped+" skipped (duplicates or invalid records).",()=>tx(s=>C.mergeSubmission(s,data),"Submission imported. Review time records.").ok,"Import submission")}
  }catch(e){toast(e.message,true)}});
-function resetUI(){ui.week=scheduleWeekStart(today());ui.schedulePage=0;ui.scheduleInsightsOpen=null;ui.metricDate=today();ui.chatDrafts={};ui.preview="";ui.notesUnlocked=false;ui.notesKey="";ui.notes=[];ui.chatTo="team";ui.chatTab="Team";ui.theme=state.settings?.theme||"Light";ui.range=C.rangeFor(today());nav(state.mode==="buddy"?"Today":"Overview")}
+function resetUI(){ui.week=scheduleWeekStart(today());ui.schedulePage=0;ui.scheduleInsightsOpen=null;ui.metricDate=today();ui.chatDrafts={};ui.preview="";portal=null;ui.notesUnlocked=false;ui.notesKey="";ui.notes=[];ui.chatTo="team";ui.chatTab="Team";ui.theme=state.settings?.theme||"Light";ui.range=C.rangeFor(today());nav(state.mode==="buddy"?"Today":"Overview")}
 function openInstall(){if(ui.installPrompt){let p=ui.installPrompt;p.prompt();p.userChoice.then(r=>{ui.installPrompt=null;toast(r.outcome==="accepted"?"BuddyHub installed":"Installation dismissed")}).catch(()=>{});return}dialog("Install BuddyHub on Android",'<div class="installhero"><img src="./icon-192.png" alt="BuddyHub app icon"><div><h2>BuddyHub</h2><p>Web app · WFH Buddies</p></div></div><ol class="guide-list"><li>Open the published HTTPS app in Chrome.</li><li>Tap the three-dot menu in Chrome.</li><li>Choose Install app or Add to Home screen.</li><li>Open BuddyHub once while online, then use it offline.</li></ol><p class="muted">If you are viewing a local file, first upload the ZIP contents to GitHub Pages. Installation requires HTTPS (or localhost).</p>'+btn("Close","modal-close"),null)}
 function deleteItem(kind,id,label){confirmModal("Delete "+label+"?","This removes the selected record from your local workspace. Export a backup if you need a copy.",()=>tx(s=>{const old=C.find(s[kind],id);s[kind]=s[kind].filter(x=>x.id!==id);C.addAudit(s,actor(),"Delete "+label,id,old)},"Record deleted").ok,"Delete")}
 function startFresh(){confirmModal("Start a blank admin workspace?","All current local work records will be replaced. Your current data will be downloaded as a backup first.",()=>{try{exportBackup();save(C.empty(state.owner.name));resetUI();toast("Blank workspace created. Add a campaign and your first Buddy.");return true}catch(e){toast(e.message,true);return false}},"Start fresh")}
@@ -656,6 +757,9 @@ async function handleClick(a,d){
  if(a==="cloud-reconnect"){await connectWorkspace();return}
  if(a==="cloud-abandon"){H.abandon();void stopNative();cloud.loaded=false;state=C.empty();cloud.loginNote="";render();return}
  if(!signedIn())return;
+ if(a==="portal-open"){portalOpen(d.id);return}
+ if(a.startsWith("portal-")){portalAction(a,d);return}
+ if(ui.page==="Buddy portal"&&!["nav","drawer","drawer-close","modal-close","dismiss-toast","toggle-theme","cloud-logout","install"].includes(a)){toast("Buddy portal is read-only. Use the admin workspace to make changes.",true);return}
  if(a==="cloud-account"){await openAccount(d.id);return}
  if(a==="cloud-account-toggle"){if(!manager())return;await H.api("/accounts",{id:d.id,action:d.enabled==="1"?"enable":"disable"});closeModal();toast("Login access updated.");return}
  if(a==="cloud-sync"){await syncCloud();return}
@@ -728,13 +832,13 @@ async function handleClick(a,d){
 }
 function readDataURL(file){return new Promise((resolve,reject)=>{let r=new FileReader();r.onload=()=>resolve(String(r.result));r.onerror=()=>reject(Error("Could not read image"));r.readAsDataURL(file)})}
 document.addEventListener("click",async e=>{let el=e.target.closest("[data-action]");if(!el)return;let a=el.dataset.action;if(a==="reveal-password"){const input=el.parentElement.querySelector("input");if(input){const show=input.type==="password";input.type=show?"text":"password";el.textContent=show?"Hide":"Show";el.setAttribute("aria-label",show?"Hide password":"Show password")}return}if(a==="modal-back"){if(e.target===el)closeModal();return}e.preventDefault();try{await handleClick(a,el.dataset)}catch(err){toast(err.message,true)}});
-document.addEventListener("change",e=>{let el=e.target;if(el.id==="profile-photo-file"){void selectProfilePhoto(el.files?.[0]);return}let k=el.dataset.filter;if(k){switch(k){case "metric-date":if(el.value&&el.value<=today())ui.metricDate=el.value;break;case "from":if(el.value)ui.range[0]=el.value;break;case "to":if(el.value)ui.range[1]=el.value;break;case "campaign":ui.campaign=el.value;if(el.value!=="all"&&["Payroll","My pay"].includes(ui.page)){let c=camp(el.value);if(c)ui.range=C.rangeFor(today(),c.cutoff,c.legacyCutoff)}break;case "buddy":ui.buddy=el.value;break;case "preview":ui.preview=el.value;ui.notesUnlocked=false;ui.notes=[];ui.notesKey="";ui.chatTab="Team";ui.chatTo="team";ui.clockCampaign="";nav(ui.preview?"Today":"Overview");return;case "clock-campaign":ui.clockCampaign=el.value;break;case "display-timezone":displayZone=Z.save(el.value);render();return;case "theme":ui.theme=el.value;render();return;case "search":ui.search=el.value;break}if(ui.range[0]>ui.range[1])ui.range[1]=ui.range[0];render();return}
+document.addEventListener("change",e=>{let el=e.target;if(el.id==="profile-photo-file"){void selectProfilePhoto(el.files?.[0]);return}let k=el.dataset.filter;if(k?.startsWith("portal-")){portalFilter(k,el.value);return}if(k){switch(k){case "metric-date":if(el.value&&el.value<=today())ui.metricDate=el.value;break;case "from":if(el.value)ui.range[0]=el.value;break;case "to":if(el.value)ui.range[1]=el.value;break;case "campaign":ui.campaign=el.value;if(el.value!=="all"&&["Payroll","My pay"].includes(ui.page)){let c=camp(el.value);if(c)ui.range=C.rangeFor(today(),c.cutoff,c.legacyCutoff)}break;case "buddy":ui.buddy=el.value;break;case "preview":ui.preview=el.value;ui.notesUnlocked=false;ui.notes=[];ui.notesKey="";ui.chatTab="Team";ui.chatTo="team";ui.clockCampaign="";nav(ui.preview?"Today":"Overview");return;case "clock-campaign":ui.clockCampaign=el.value;break;case "display-timezone":displayZone=Z.save(el.value);render();return;case "theme":ui.theme=el.value;render();return;case "search":ui.search=el.value;break}if(ui.range[0]>ui.range[1])ui.range[1]=ui.range[0];render();return}
  if(el.dataset.modal&&modal){let form=$("modal-form");if(!form)return;let values=formValues(form);if(el.dataset.modal==="buddy"){let c=form.querySelector('[name="campaignId"]');if(c){let all=c.querySelector('option[value="all"]');c.innerHTML=campaignOpts(el.value,!!all).filter(([v])=>!modal.metricSelector||C.metricConfig(camp(v)).enabled||state.metrics.some(r=>C.isDailyMetric(r)&&r.buddyId===el.value&&r.campaignId===v)).map(([v,t])=>'<option value="'+E(v)+'">'+E(t)+'</option>').join("")}}if($("generate-total")){let v=formValues(form);if(el.dataset.modal==="campaign"&&v.campaignId!=="all"){let c=camp(v.campaignId),r=C.rangeFor(today(),c.cutoff,c.legacyCutoff);form.querySelector('[name="start"]').value=r[0];form.querySelector('[name="end"]').value=r[1];v=formValues(form)}$("generate-total").textContent=m(C.payroll(state,v.buddyId,v.start,v.end,v.campaignId).net)}}
 });
 document.addEventListener("toggle",e=>{if(e.target.id==="wk-insights"&&e.target.isConnected)ui.scheduleInsightsOpen=e.target.open},true);
 document.addEventListener("input",e=>{if(e.target.hasAttribute("data-metric-count"))updateMetricPreview()});
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&modal)closeModal();if(e.key==="Enter"&&e.target.dataset.filter==="search"){e.preventDefault();ui.search=e.target.value;render()}});
-document.addEventListener("submit",async e=>{e.preventDefault();let form=e.target;try{if(form.id==="cloud-auth"){await signInForm(form);return}if(form.id==="modal-form"&&modal?.handler){let current=modal;let ok=await current.handler(formValues(form),form);if(ok&&modal===current)closeModal()}else if(form.id==="message-form"){let f=formValues(form),who=manager()?"admin":me()?.id;form.elements.body.value="";ui.chatDrafts[ui.chatTo]="";const saved=tx(s=>{C.assert(f.body.trim(),"Enter a message.");s.messages.push({id:C.id(),from:who,to:ui.chatTo,body:f.body.trim(),at:C.iso()})},"Message saved");if(!saved.ok)form.elements.body.value=f.body;else{const next=document.getElementById("message-form");if(next){next.elements.body.focus({preventScroll:true});const list=document.getElementById("messages");if(list)list.scrollTop=list.scrollHeight}}}else if(form.id==="vault-unlock"){let f=formValues(form);try{await unlockVault(f.pass)}catch(e){toast("Could not unlock vault. Check the passphrase or use HTTPS.",true)}}}catch(e){toast(e.message,true)}});
+document.addEventListener("submit",async e=>{e.preventDefault();let form=e.target;try{if(signedIn()&&ui.page==="Buddy portal"){toast("Buddy portal is read-only.",true);return}if(form.id==="cloud-auth"){await signInForm(form);return}if(form.id==="modal-form"&&modal?.handler){let current=modal;let ok=await current.handler(formValues(form),form);if(ok&&modal===current)closeModal()}else if(form.id==="message-form"){let f=formValues(form),who=manager()?"admin":me()?.id;form.elements.body.value="";ui.chatDrafts[ui.chatTo]="";const saved=tx(s=>{C.assert(f.body.trim(),"Enter a message.");s.messages.push({id:C.id(),from:who,to:ui.chatTo,body:f.body.trim(),at:C.iso()})},"Message saved");if(!saved.ok)form.elements.body.value=f.body;else{const next=document.getElementById("message-form");if(next){next.elements.body.focus({preventScroll:true});const list=document.getElementById("messages");if(list)list.scrollTop=list.scrollHeight}}}else if(form.id==="vault-unlock"){let f=formValues(form);try{await unlockVault(f.pass)}catch(e){toast("Could not unlock vault. Check the passphrase or use HTTPS.",true)}}}catch(e){toast(e.message,true)}});
 window.addEventListener("online",()=>{renderStatus();if(signedIn()){syncCloud();if(androidApp())refreshNative()}else if(H.session&&!H.session.user.forceChange)connectWorkspace()});window.addEventListener("offline",renderStatus);
 window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();ui.installPrompt=e});window.addEventListener("appinstalled",()=>{ui.installPrompt=null;toast("BuddyHub is installed on this device")});
 if("serviceWorker" in navigator&&location.protocol!=="file:"){navigator.serviceWorker.register("./sw.js",{scope:"./"}).then(()=>navigator.serviceWorker.ready).then(()=>{ui.offlineReady=true;renderStatus()}).catch(e=>{ui.offlineReady=false;renderStatus()})}

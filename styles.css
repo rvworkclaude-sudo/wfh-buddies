@@ -729,3 +729,17 @@ input,select,textarea,button { max-width:100%; }
  .wki-heading-values b{font-size:13px}
  .wki-review-icon{display:none}
 }
+
+/* Admin-only Buddy workspace preview */
+.portal-toolbar{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:16px 20px;border:1px solid var(--line);border-radius:14px;background:var(--panel);margin-bottom:12px}
+.portal-person{display:flex;gap:12px;align-items:center;min-width:0}
+.portal-person>div{min-width:0}.portal-person strong,.portal-person small{display:block;overflow-wrap:anywhere}.portal-person strong{font-size:1rem}.portal-person small{font-size:.8rem;color:var(--muted);margin-top:3px}
+.portal-toolbar .field{margin:0;min-width:220px;max-width:100%}.portal-toolbar select{width:100%;max-width:100%}
+.portal-notice{display:flex;align-items:flex-start;gap:8px;padding:10px 12px;font-size:.85rem;line-height:1.5;background:var(--soft);border:1px solid var(--line);border-radius:10px;margin-bottom:12px;color:var(--muted)}.portal-notice svg{flex:0 0 auto;margin-top:2px}
+.portal-tabs{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:6px;border:1px solid var(--line);border-radius:12px;margin-bottom:18px;background:var(--panel)}
+.portal-tab{border:1px solid transparent;background:transparent;color:var(--muted);display:flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:8px 14px;border-radius:8px;font:inherit;font-size:.87rem;font-weight:650;cursor:pointer;min-width:0}
+.portal-tab.active{color:var(--accent);background:var(--soft);border-color:var(--line)}.portal-tab span{min-width:0;overflow-wrap:anywhere}
+.portal-content{min-width:0}.portal-content button:disabled{cursor:not-allowed}
+.portal-conversation{max-height:520px;overflow:auto;padding:8px 16px}
+.portal-message{padding:12px 0;border-bottom:1px solid var(--line)}.portal-message:last-child{border-bottom:0}.portal-message-body{margin:8px 0 0 44px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}
+@media(max-width:720px){.portal-toolbar{padding:12px;gap:12px}.portal-toolbar .field{width:100%;min-width:0}.portal-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}.portal-tab{justify-content:flex-start;padding:9px 10px}.portal-content .pageheading{margin-top:8px}.portal-message-body{margin-left:0}.portal-conversation{padding:8px 12px}}
