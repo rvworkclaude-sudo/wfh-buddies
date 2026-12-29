@@ -459,3 +459,26 @@ h1,h2,h3,.panelhead h2,.settingsrow strong,.stat-value,.brand strong{overflow-wr
 .profile-photo-row>div{min-width:0;flex:1 1 180px}
 .profile-photo-row .btn{flex-shrink:0}
 @media(max-width:420px){.profile-photo-row>.btn{width:100%}.photo-help{font-size:13px}}
+
+/* Narrow screens and large fonts: keep controls and long labels inside their cards. */
+* { box-sizing: border-box; }
+html,body,#app,.app-shell,.main,.content { min-width:0; max-width:100%; }
+html { -webkit-text-size-adjust:100%; }
+img,svg { max-width:100%; }
+input,select,textarea,button { max-width:100%; }
+.panel,.card,.stat,.field,.pagehead,.panelhead,.person,.topbar,.topactions,.settingsrow { min-width:0; }
+.panelhead>div,.settingsrow>div,.person>div,.stat>div,.pagehead>div { min-width:0; overflow-wrap:break-word; }
+.tablewrap { max-width:100%; overflow-x:auto; -webkit-overflow-scrolling:touch; }
+@media (max-width:480px) {
+  .pagehead,.panelhead,.filterbar,.settingsrow { flex-wrap:wrap; }
+  .pagehead h1,.panelhead h2,.settingsrow strong { overflow-wrap:break-word; }
+  .settingsrow select,.settingsrow .btn,.field input,.field select,.field textarea { max-width:100%; min-width:0; }
+  .btn { white-space:normal; min-height:44px; overflow-wrap:break-word; }
+  .bottomnav button { min-width:0; padding-inline:3px; }
+  .bottomnav button span { overflow-wrap:break-word; line-height:1.2; }
+  .modal { width:calc(100% - 20px); max-height:calc(var(--visible-height,100vh) - 18px); }
+}
+@supports not (height:100dvh) {
+  .app-shell { min-height:100vh; }
+  .chat-page { height:var(--visible-height,100vh); }
+}

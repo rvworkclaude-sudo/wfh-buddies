@@ -1,4 +1,4 @@
-/* Display-only time zone preference. Canonical schedules/payroll remain Manila. */
+/* Eastern work dates with optional Philippine display. */
 (function (global) {
   "use strict";
   const MANILA = "Asia/Manila", EASTERN = "America/New_York";
@@ -30,9 +30,8 @@
   }
   function shift(shift, zone) {
     if (!shift || shift.kind === "off" || shift.kind === "leave" || !shift.date || !shift.start || !shift.end) return "—";
-    const a = new Date(shift.date+"T"+shift.start+":00+08:00");
-    let b = new Date(shift.date+"T"+shift.end+":00+08:00");
-    if (+b <= +a) b = new Date(+b + 86400000);
+    const [start,end]=global.BuddyCore.shiftSpan(shift);
+    const a=new Date(start),b=new Date(end);
     return timestamp(a,zone)+" – "+timestamp(b,zone);
   }
   global.BuddyTimeZone = {MANILA,EASTERN,normalize,load,save,abbreviation,timestamp,clock,fullDate,shift};
