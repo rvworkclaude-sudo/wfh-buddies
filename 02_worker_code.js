@@ -2,7 +2,7 @@
 (function(global){
 "use strict";
 const VERSION=1, STORAGE_KEY="buddyhub-offline-v1:"+((global.location&&new URL("./",global.location.href).pathname)||"/"), PREVIOUS_KEY=STORAGE_KEY+"-previous", TZ="America/New_York";
-const id=()=>crypto.randomUUID()||Date.now().toString(36)+"-"+Math.random().toString(36).slice(2);
+const id=()=>global.crypto?.randomUUID?.()||Date.now().toString(36)+"-"+Math.random().toString(36).slice(2);
 const iso=()=>new Date().toISOString();
 const dateFmt=new Intl.DateTimeFormat("en-CA",{timeZone:TZ,year:"numeric",month:"2-digit",day:"2-digit"});
 const dateKey=(d=new Date())=>{const p=Object.fromEntries(dateFmt.formatToParts(new Date(d)).map(x=>[x.type,x.value]));return p.year+"-"+p.month+"-"+p.day};
@@ -76,47 +76,75 @@ function paidRowSnapshots(s,bid){
  for(const sl of slips)for(const r of sl.rows||[])if(r.id&&r.date>=sl.start&&r.date<=sl.end&&(sl.campaignId==="all"||r.campaignId===sl.campaignId)&&Number.isFinite(r.hours)&&r.hours>=0&&Number.isFinite(r.amount)&&!rows.has(r.id))rows.set(r.id,r);
  return rows
 }
+function slipCovers(sl,r){return sl.buddyId===r.buddyId&&r.date>=sl.start&&r.date<=sl.end&&(sl.campaignId==="all"||sl.campaignId===r.campaignId)}
+function importedPaid(s,p){
+ if(!p.legacyPay)return false;
+ if(s.slips.some(sl=>sl.legacyImported&&sl.paid&&slipCovers(sl,p)))return true;
+ if(s.slips.some(sl=>sl.legacyImported&&sl.paymentOverride===true&&!sl.paid&&slipCovers(sl,p)))return false;
+ return !!p.legacyPay.paidDay||s.punches.some(r=>r.buddyId===p.buddyId&&r.campaignId===p.campaignId&&r.date===p.date&&r.legacyPay?.paidDay)
+}
 function payRows(s,bid,start,end,cid){
  const b=find(s.buddies,bid);if(!b)return [];
- const punches=s.punches.filter(p=>p.buddyId===bid&&p.date>=start&&p.date<=end).sort((a,b)=>a.in.localeCompare(b.in)||a.id.localeCompare(b.id));
- const used=new Map(),daily=new Set(),occupied=new Map(),result=[],snapshots=paidRowSnapshots(s,bid),limit=payableLimit(b)*60,fixed=new Map();
- const reserve=(p,minutes,type,amount)=>{
+ // Allocate across the full timeline before filtering, so a neighboring overnight
+ // shift cannot be counted differently depending on the report's date range.
+ const punches=s.punches.filter(p=>p.buddyId===bid).sort((a,b)=>+new Date(a.in)-+new Date(b.in)||String(a.id).localeCompare(String(b.id)));
+ const used=new Map(),daily=new Set(),occupied=new Map(),result=[],snapshots=paidRowSnapshots(s,bid),limit=payableLimit(b)*60,fixed=new Map(),roundedGroups=new Map();
+ const reserve=(p,minutes,type,amount,eligibleSpans)=>{
   const key=campaignDayKey(p.date,p.campaignId),a=+new Date(p.in),z=p.out?+new Date(p.out):a;
   used.set(key,(used.get(key)||0)+Math.max(0,minutes));
-  if(z>a&&!p.legacyMissingOut){const spans=occupied.get(p.date)||[];spans.push([a,z]);occupied.set(p.date,spans)}
+  if(z>a&&!p.legacyMissingOut){
+   for(const [x,y] of eligibleSpans||[[a,z]])if(y>x){
+    // Index the eligible intervals by actual ET date, including overnight intervals.
+    for(let day=dateKey(x),last=dateKey(y-1);day<=last;day=dayAdd(day,1)){
+     const list=occupied.get(day)||[];list.push([x,y]);occupied.set(day,list)
+    }
+   }
+  }
   if(minutes>0||amount!==0)daily.add(paymentKey(type,key,dayCampaignShifts(s,bid,p.date,p.campaignId),a,z))
  };
- // Preserve imported amounts and exact paid rows before allocating any new pay.
- // Their hours count toward the same campaign's cap; do not reduce a locked amount.
+ const lockedIntervals=p=>{
+  const a=+new Date(p.in),z=p.out?+new Date(p.out):a,spans=validWorkSpans(dayCampaignShifts(s,bid,p.date,p.campaignId));
+  return (spans.length?spans:[[a,z]]).map(([x,y])=>[Math.max(x,a),Math.min(y,z)]).filter(([x,y])=>y>x)
+ };
+ // Lock paid statement rows and paid legacy daily totals. Unpaid imported
+ // attendance is recalculated from actual punches; legacyPay stays immutable.
  for(const p of punches){
-  if(p.legacyPay||p.legacyMissingOut){
-   const q=p.legacyPay||{hours:0,amount:0};
-   fixed.set(p.id,{hours:q.hours,minutes:q.hours*60,amount:q.amount,rate:p.rate,type:p.type,late:0,flag:p.legacyMissingOut?"Missing clock-out · review":q.groupPrimary?"Imported daily total":"Included in daily total",cappedMinutes:0});
-   reserve(p,q.hours*60,p.type,q.amount);continue
-  }
   const q=snapshots.get(p.id);
   if(q&&q.date===p.date&&q.campaignId===p.campaignId&&(!q.buddyId||q.buddyId===bid)){
    const row={hours:q.hours,minutes:q.hours*60,amount:q.amount,rate:q.rate??p.rate,type:q.type??p.type,late:q.late||0,flag:q.flag||"Complete",cappedMinutes:q.cappedMinutes||0,paidSnapshot:true};
-   fixed.set(p.id,row);reserve(p,row.minutes,row.type,row.amount)
+   fixed.set(p.id,row);reserve(p,row.minutes,row.type,row.amount,lockedIntervals(p));continue
+  }
+  if(p.legacyMissingOut||importedPaid(s,p)){
+   const q=p.legacyPay||{hours:0,amount:0};
+   fixed.set(p.id,{hours:q.hours,minutes:q.hours*60,amount:q.amount,rate:p.rate,type:p.type,late:0,flag:p.legacyMissingOut?"Missing clock-out · review":q.groupPrimary?"Imported · paid (locked)":"Included in paid daily total",cappedMinutes:0});
+   reserve(p,q.hours*60,p.type,q.amount,lockedIntervals(p))
   }
  }
  for(const p of punches){
   const c=find(s.campaigns,p.campaignId),a=+new Date(p.in),z=p.out?+new Date(p.out):a,actual=p.out?Math.max(0,(z-a)/60000):0,base={...p,buddy:b.name,campaign:c?.name||"Unknown campaign",actual:actual/60};
   if(fixed.has(p.id)){result.push({...base,...fixed.get(p.id)});continue}
-  const shifts=dayCampaignShifts(s,bid,p.date,p.campaignId),spans=validWorkSpans(shifts),intervals=shifts.length?spans:[[a,z]],worked=overlapMinutes(a,z,intervals);
-  const prior=occupied.get(p.date)||[],overlap=overlapMinutes(a,z,prior);
+  const shifts=dayCampaignShifts(s,bid,p.date,p.campaignId),spans=validWorkSpans(shifts),explicitOff=s.shifts.some(sh=>sh.buddyId===bid&&sh.campaignId===p.campaignId&&sh.date===p.date&&sh.kind!=="work"),intervals=shifts.length?spans:explicitOff?[]:[[a,z]],worked=overlapMinutes(a,z,intervals);
+  const prior=[];if(z>a)for(let day=dateKey(a),last=dateKey(z-1);day<=last;day=dayAdd(day,1))prior.push(...(occupied.get(day)||[]));
+  const overlap=overlapMinutes(a,z,prior);
   // Subtract only the portion of overlap that was eligible for pay, not time outside the shift.
   const intersections=intervals.flatMap(([x,y])=>prior.map(([u,v])=>[Math.max(x,u),Math.min(y,v)]));
   const eligible=Math.max(0,worked-overlapMinutes(a,z,intersections));
   const key=campaignDayKey(p.date,p.campaignId),cap=Math.max(0,limit-(used.get(key)||0)),minutes=Math.min(cap,eligible),cappedMinutes=Math.max(0,eligible-minutes);
   const rate=Number(p.rate??(c?getRate(s,b,c):0))||0,type=p.type??c?.type??"hourly",payKey=paymentKey(type,key,shifts,a,z);
-  const amount=type==="hourly"?rate*minutes/60:minutes>0&&!daily.has(payKey)?rate:0;
-  reserve(p,minutes,type,amount);
+  let amount;
+  if(type==="hourly"){
+   // Round the cumulative exact campaign/day/rate amount, not each fragment
+   // independently. This avoids centavo drift on multiple short punches.
+   const group=JSON.stringify([key,rate]),previous=roundedGroups.get(group)||0,next=previous+rate*minutes/60;
+   amount=round(round(next)-round(previous));roundedGroups.set(group,next);
+  }else amount=minutes>0&&!daily.has(payKey)?rate:0;
+  const eligibleSpans=intervals.map(([x,y])=>[Math.max(a,x),Math.min(z,y)]).filter(([x,y])=>y>x);
+  reserve(p,minutes,type,amount,eligibleSpans);
   const late=spans.length?Math.max(0,Math.floor((a-Math.min(...spans.map(x=>x[0])))/60000)):0;
-  const flag=!p.out?"Missing clock-out":overlap>0?"Overlap":late>5?"Late":!shifts.length?"Unscheduled":!spans.length?"Check schedule":worked<actual-.01?"Outside shift":p.edited?"Edited":"Complete";
-  result.push({...base,hours:minutes/60,minutes,rate,type,amount:round(amount),late,flag,cappedMinutes});
+  const flag=!p.out?"Missing clock-out":overlap>0?"Overlap":late>5?"Late":explicitOff&&!shifts.length?"Day off · review":!shifts.length?"Unscheduled":!spans.length?"Check schedule":worked<actual-.01?"Outside shift":p.edited?"Edited":"Complete";
+  result.push({...base,hours:minutes/60,minutes,rate,type,amount:round(amount),late,flag,cappedMinutes,legacyRecalculated:!!p.legacyPay});
  }
- return cid&&cid!=="all"?result.filter(r=>r.campaignId===cid):result
+ return result.filter(r=>r.date>=start&&r.date<=end&&(!cid||cid==="all"||r.campaignId===cid))
 }
 function payroll(s,bid,start,end,cid){
  const b=find(s.buddies,bid);if(!b)return {rows:[],adjustments:[],hours:0,basic:0,earned:0,net:0,future:0,adjust:0,deduction:0};
@@ -131,24 +159,41 @@ function payroll(s,bid,start,end,cid){
   if(min>0)daily.add(payKey);
   if(!cid||cid==="all"||sh.campaignId===cid){basic+=amount;if(sh.date>dateKey())future+=amount}
  }
- const earned=round(rows.reduce((a,r)=>a+r.amount,0)),adjust=round(adjustments.reduce((a,r)=>a+r.amount,0));const snapshots=paidRowSnapshots(s,bid),covers=(sl,r)=>sl.buddyId===bid&&r.date>=sl.start&&r.date<=sl.end&&(sl.campaignId==="all"||sl.campaignId===r.campaignId);
+ const earned=round(rows.reduce((a,r)=>a+r.amount,0)),adjust=round(adjustments.reduce((a,r)=>a+r.amount,0));const snapshots=paidRowSnapshots(s,bid);
  const paid=round(rows.filter(r=>{
   const saved=snapshots.get(r.id);
-  if(saved&&saved.date===r.date&&saved.campaignId===r.campaignId&&(!saved.buddyId||saved.buddyId===bid))return true;
-  // Imported day-level payment facts and explicit historical overrides stay intact.
-  // Do not mark a newly added punch paid merely because its date falls in an old paid period.
-  return !!r.legacyPay&&(s.slips.some(sl=>sl.legacyImported&&sl.paid&&covers(sl,r))||(r.legacyPay.paidDay&&!s.slips.some(sl=>sl.legacyImported&&sl.paymentOverride===true&&!sl.paid&&covers(sl,r))));
- }).reduce((sum,r)=>sum+r.amount,0));return {rows,adjustments,hours:rows.reduce((a,r)=>a+r.hours,0),basic:round(basic),future:round(future),earned,adjust,paid,unpaidEarnings:round(earned-paid),net:round(earned+adjust),deduction:round(Math.max(0,basic-future-earned))}
+  return !!(saved&&saved.date===r.date&&saved.campaignId===r.campaignId&&(!saved.buddyId||saved.buddyId===bid))||importedPaid(s,r)
+ }).reduce((sum,r)=>sum+r.amount,0));
+ // Paid adjustments count only when the paid statement contains the exact
+ // adjustment ID and amount. Historical payment status is never guessed.
+ const paidAdjust=round(adjustments.filter(a=>s.slips.some(sl=>sl.paid&&slipCovers(sl,a)&&(sl.adjustments||[]).some(x=>x.id===a.id&&x.amount===a.amount))).reduce((sum,r)=>sum+r.amount,0));
+ return {rows,adjustments,hours:rows.reduce((a,r)=>a+r.hours,0),basic:round(basic),future:round(future),earned,adjust,paid,paidAdjust,unpaidEarnings:round(earned-paid),unpaidNet:round(earned+adjust-paid-paidAdjust),net:round(earned+adjust),deduction:round(Math.max(0,basic-future-earned))}
+
+}
+// Each assigned campaign has its own current pay cycle. A combined total is
+// a sum of these separate periods, never a single guessed semi-monthly window.
+function currentPayroll(s,bid,date=dateKey(),cid="all"){
+ const b=find(s.buddies,bid),cycles=(b?.campaigns||[]).filter(id=>cid==="all"||cid===id).map(id=>{
+  const c=find(s.campaigns,id);if(!c)return null;const range=rangeFor(date,c.cutoff,c.legacyCutoff);
+  return {campaignId:id,range,...payroll(s,bid,...range,id)}
+ }).filter(Boolean);
+ const out={cycles,rows:cycles.flatMap(x=>x.rows).sort((a,b)=>a.date.localeCompare(b.date)||a.in.localeCompare(b.in)),adjustments:cycles.flatMap(x=>x.adjustments)};
+ for(const k of ["hours","basic","future","earned","adjust","paid","paidAdjust","unpaidEarnings","unpaidNet","net","deduction"]){const value=cycles.reduce((sum,c)=>sum+(c[k]||0),0);out[k]=k==="hours"?value:round(value)}
+ return out
+}
+function statementReview(s,slip){
+ const p=payroll(s,slip.buddyId,slip.start,slip.end,slip.campaignId);
+ return {net:p.net,hours:p.hours,unpaidNet:p.unpaidNet,difference:round(p.net-slip.net),changed:Math.abs(p.net-slip.net)>.005||Math.abs(p.hours-slip.hours)>.005}
 }
 function addAudit(s,actor,action,detail,before=null,after=null){s.audit.unshift({id:id(),at:iso(),actor,action,detail,before,after});s.audit=s.audit.slice(0,3000)}
 function currentStatus(s,b,now=new Date()){const d=dateKey(now);let clock=s.punches.find(p=>p.buddyId===b.id&&!p.out&&!p.legacyMissingOut);if(clock){let shift=s.shifts.find(x=>x.buddyId===b.id&&x.campaignId===clock.campaignId&&x.date===clock.date&&x.kind==="work");return shift&&+new Date(clock.in)>shiftSpan(shift)[0]+300000?"Clocked in late":"On the clock"}let shifts=s.shifts.filter(x=>x.buddyId===b.id&&x.date===d);if(s.punches.some(p=>p.buddyId===b.id&&p.date===d&&p.out))return "Done today";if(shifts.some(x=>x.kind==="leave"))return "On leave";let work=shifts.filter(x=>x.kind==="work").sort((a,b)=>a.start.localeCompare(b.start));if(!work.length)return "Off today";return +now>shiftSpan(work[0])[0]+300000?"Late / absent":"Not in yet"}
 function checkCampaign(s,bid,cid){let b=find(s.buddies,bid),c=find(s.campaigns,cid);assert(b&&b.active,"Choose an active Buddy.");assert(c&&b.campaigns.includes(cid),"Select an assigned campaign.");return [b,c]}
 function clockIn(s,bid,cid,now=new Date()){const [b,c]=checkCampaign(s,bid,cid);assert(!s.punches.some(p=>p.buddyId===bid&&!p.out&&!p.legacyMissingOut),"Clock out of your active shift first.");let d=dateKey(now);let overnight=s.shifts.find(x=>x.buddyId===bid&&x.campaignId===cid&&x.date===dayAdd(d,-1)&&x.kind==="work"&&+now>=shiftSpan(x)[0]&&+now<shiftSpan(x)[1]);if(overnight)d=overnight.date;const p={id:id(),buddyId:bid,campaignId:cid,date:d,in:now.toISOString(),out:null,rate:s.shifts.find(x=>x.buddyId===bid&&x.campaignId===cid&&x.date===d&&x.kind==="work")?.legacyRate??getRate(s,b,c),type:s.shifts.find(x=>x.buddyId===bid&&x.campaignId===cid&&x.date===d&&x.kind==="work")?.legacyRateType??c.type,source:s.mode==="buddy"?"buddy-device":"local",updatedAt:iso()};s.punches.push(p);return p}
 function clockOut(s,bid,now=new Date()){const p=s.punches.find(x=>x.buddyId===bid&&!x.out&&!x.legacyMissingOut);assert(p,"You are not clocked in.");assert(+now>=+new Date(p.in),"Device time is before your clock-in.");p.out=now.toISOString();p.updatedAt=iso();return p}
-function savePunch(s,form){let [b,c]=checkCampaign(s,form.buddyId,form.campaignId);assert(validDate(form.date)&&validTime(form.start)&&(!form.end||validTime(form.end)),"Enter valid punch dates and times.");let a=at(form.date,form.start),z=form.end?at(form.date,form.end):null;if(z&&z<=a)z=at(dayAdd(form.date,1),form.end);assert(Number.isFinite(+a)&&(!z||Number.isFinite(+z)),"Time falls in the daylight-saving gap. Choose a valid Eastern time.");let old=find(s.punches,form.id);assert(!old?.legacyPay,"Imported completed punches are locked to preserve historical earnings. Record a separate adjustment if needed.");
+function savePunch(s,form){let [b,c]=checkCampaign(s,form.buddyId,form.campaignId);assert(validDate(form.date)&&validTime(form.start)&&(!form.end||validTime(form.end)),"Enter valid punch dates and times.");let a=at(form.date,form.start),z=form.end?at(form.date,form.end):null;if(z&&z<=a)z=at(dayAdd(form.date,1),form.end);assert(Number.isFinite(+a)&&(!z||Number.isFinite(+z)),"Time falls in the daylight-saving gap. Choose a valid Eastern time.");let old=find(s.punches,form.id);assert(!old?.legacyPay&&!paidRowSnapshots(s,b.id).has(old?.id),"Imported source and paid punches are locked. Record a separate adjustment or correction if needed.");
  assert(!s.punches.some(p=>p.id!==form.id&&!p.legacyMissingOut&&p.buddyId===b.id&&+new Date(p.in)<(z?+z:Infinity)&&(p.out?+new Date(p.out):Infinity)>+a),"The punch overlaps another time record.");
  const p={...(old?.legacyMissingOut?{legacySourceId:old.legacySourceId,legacyDate:old.legacyDate,legacyTimeZone:old.legacyTimeZone,legacyOriginalIn:old.in,legacyMissingOut:!z}:{}),id:form.id||id(),buddyId:b.id,campaignId:c.id,date:form.date,in:a.toISOString(),out:z?.toISOString()||null,rate:old?.campaignId===c.id?old.rate:getRate(s,b,c),type:old?.campaignId===c.id?old.type:c.type,edited:true,source:"admin",updatedAt:iso()};upsert(s.punches,p);return p}
-function generateSlip(s,bid,start,end,cid="all"){assert(validDate(start)&&validDate(end)&&start<=end,"Choose a valid pay period.");const b=find(s.buddies,bid);assert(b,"Choose a Buddy.");if(cid!=="all")assert(b.campaigns.includes(cid),"Campaign not assigned.");const old=s.slips.find(x=>x.buddyId===bid&&x.start===start&&x.end===end&&x.campaignId===cid);assert(!old?.paid&&!old?.legacyImported,"Imported historical or paid payslips are locked. Review source figures separately.");const p=payroll(s,bid,start,end,cid);const slip={id:old?.id||id(),buddyId:bid,campaignId:cid,start,end,dueDate:cid==="all"?null:dayAdd(end,find(s.campaigns,cid)?.delay||0),createdAt:iso(),hours:p.hours,basic:p.basic,earned:p.earned,adjust:p.adjust,net:p.net,rows:p.rows,adjustments:p.adjustments,paid:false,sent:old?.sent||false,updatedAt:iso()};upsert(s.slips,slip);return slip}
+function generateSlip(s,bid,start,end,cid="all"){assert(validDate(start)&&validDate(end)&&start<=end,"Choose a valid pay period.");const b=find(s.buddies,bid);assert(b,"Choose a Buddy.");if(cid!=="all")assert(b.campaigns.includes(cid),"Campaign not assigned.");const exact=s.slips.filter(x=>x.buddyId===bid&&x.start===start&&x.end===end&&x.campaignId===cid),old=exact.find(x=>!x.legacyImported);assert(!exact.some(x=>x.paid),"Paid payslips are locked. Review source figures separately.");const p=payroll(s,bid,start,end,cid);const slip={id:old?.id||id(),buddyId:bid,campaignId:cid,start,end,dueDate:cid==="all"?null:dayAdd(end,find(s.campaigns,cid)?.delay||0),createdAt:iso(),hours:p.hours,basic:p.basic,earned:p.earned,adjust:p.adjust,net:p.net,previouslyPaid:p.paid+p.paidAdjust,unpaidNet:p.unpaidNet,rows:p.rows,adjustments:p.adjustments,paid:false,sent:old?.sent||false,updatedAt:iso()};upsert(s.slips,slip);return slip}
 // Campaign-specific metric definitions, with historical weights kept on each daily report.
 const metricNumber=n=>typeof n==="number"&&Number.isFinite(n)&&n>=0&&n<=1000000;
 const metricRound=n=>Math.round((n+Number.EPSILON)*100)/100;
@@ -207,7 +252,10 @@ function validateState(s){assert(s&&s.schema===VERSION&&typeof s.workspaceId==="
 function backup(s){return {format:"buddyhub-backup",version:VERSION,exportedAt:iso(),state:s}}
 function restore(p){assert(p?.format==="buddyhub-backup"&&p.version===VERSION,"This is not a BuddyHub backup file.");return validateState(p.state)}
 function buddyPacket(s,bid){
- assert(s.mode==="admin","Only the admin workspace can create a Buddy package.");const b=find(s.buddies,bid);assert(b,"Buddy not found.");const target=empty(s.owner.name);target.workspaceId=s.workspaceId;target.mode="buddy";target.selfId=bid;target.buddies=[structuredClone(b)];target.campaigns=s.campaigns.filter(c=>b.campaigns.includes(c.id));target.contacts=s.buddies.filter(x=>x.active&&x.id!==bid).map(x=>({id:x.id,name:x.name}));target.seats=s.seatVisible?s.buddies.filter(x=>x.active&&x.seat).map(x=>({id:x.id,name:x.name,seat:x.seat})):[];for(const k of ["shifts","punches","requests","adjustments","metrics"])target[k]=s[k].filter(r=>r.buddyId===bid);target.slips=s.slips.filter(r=>r.buddyId===bid&&(r.sent||r.legacyImported));target.messages=s.messages.filter(m=>m.to==="team"||m.from===bid||m.to===bid);target.qr=s.qr[bid]?{[bid]:s.qr[bid]}:{};target.updatedAt=iso();target.demo=s.demo;return {format:"buddyhub-buddy-package",version:VERSION,exportedAt:iso(),state:target}}
+ assert(s.mode==="admin","Only the admin workspace can create a Buddy package.");const b=find(s.buddies,bid);assert(b,"Buddy not found.");const target=empty(s.owner.name);target.workspaceId=s.workspaceId;target.mode="buddy";target.selfId=bid;target.buddies=[structuredClone(b)];target.campaigns=s.campaigns.filter(c=>b.campaigns.includes(c.id));target.contacts=s.buddies.filter(x=>x.active&&x.id!==bid).map(x=>({id:x.id,name:x.name}));target.seats=s.seatVisible?s.buddies.filter(x=>x.active&&x.seat).map(x=>({id:x.id,name:x.name,seat:x.seat})):[];for(const k of ["shifts","punches","requests","adjustments","metrics"])target[k]=s[k].filter(r=>r.buddyId===bid);target.slips=s.slips.filter(r=>r.buddyId===bid&&(r.sent||r.paid||r.legacyImported));
+ const referenced=new Set([...b.campaigns,...["shifts","punches","adjustments","slips"].flatMap(k=>target[k].map(r=>r.campaignId))]);
+ target.campaigns=s.campaigns.filter(c=>referenced.has(c.id));
+ target.messages=s.messages.filter(m=>m.to==="team"||m.from===bid||m.to===bid);target.qr=s.qr[bid]?{[bid]:s.qr[bid]}:{};target.updatedAt=iso();target.demo=s.demo;return {format:"buddyhub-buddy-package",version:VERSION,exportedAt:iso(),state:target}}
 function enterBuddy(p,old){assert(p?.format==="buddyhub-buddy-package"&&p.version===VERSION,"Choose a Buddy package from your admin.");const next=validateState(p.state);assert(next.mode==="buddy","Invalid Buddy package.");
  if(old?.mode==="buddy"&&old.workspaceId===next.workspaceId&&old.selfId===next.selfId){for(const k of ["punches","requests","metrics","messages"]){for(const r of old[k]){let current=find(next[k],r.id);if(!current)next[k].push(r);else if(k==="punches"&&!current.edited&&!current.out&&r.out)upsert(next[k],r)}}next.notes=old.notes;next.events=old.events;next.settings=old.settings}
  return next
@@ -240,10 +288,10 @@ function validProfilePhoto(v){
  }catch{}
  return false;
 }
-const api={validProfilePhoto,metricPreset,metricConfig,validateMetricConfig,metricRound,dailyMetricId,isDailyMetric,dailyMetric,metricFields,metricWeek,metricTotals,validDailyMetric,makeDailyMetric,VERSION,STORAGE_KEY,PREVIOUS_KEY,TZ,normalizeEastern,id,iso,dateKey,timeKey,at,dayAdd,fmtDate,shortDate,fmtTime,weekday,money,round,initials,hour,validDate,validTime,validDateTime,assert,rangeFor,shiftSpan,overlapMinutes,empty,seed,find,upsert,getRate,payableLimit,payRows,payroll,addAudit,currentStatus,checkCampaign,clockIn,clockOut,savePunch,generateSlip,validateState,backup,restore,buddyPacket,enterBuddy,outgoing,mergeSubmission};
-global.BuddyCore=api;
-})(globalThis);
-/* BuddyHub Hybrid backend. Cloudflare Worker + D1. No external dependencies. */
+const api={validProfilePhoto,metricPreset,metricConfig,validateMetricConfig,metricRound,dailyMetricId,isDailyMetric,dailyMetric,metricFields,metricWeek,metricTotals,validDailyMetric,makeDailyMetric,VERSION,STORAGE_KEY,PREVIOUS_KEY,TZ,normalizeEastern,id,iso,dateKey,timeKey,at,dayAdd,fmtDate,shortDate,fmtTime,weekday,money,round,initials,hour,validDate,validTime,validDateTime,assert,rangeFor,shiftSpan,overlapMinutes,empty,seed,find,upsert,getRate,payableLimit,payRows,payroll,currentPayroll,statementReview,paidRowSnapshots,addAudit,currentStatus,checkCampaign,clockIn,clockOut,savePunch,generateSlip,validateState,backup,restore,buddyPacket,enterBuddy,outgoing,mergeSubmission};
+global.BuddyCore=api;if(typeof module!=="undefined"&&module.exports)module.exports=api;
+})(typeof globalThis!=="undefined"?globalThis:window);
+
 const C=globalThis.BuddyCore, te=new TextEncoder(), td=new TextDecoder();
 const enc=s=>te.encode(s), b64=b=>btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 const un64=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')+'='.repeat((4-s.length%4)%4)),c=>c.charCodeAt(0));

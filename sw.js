@@ -1,8 +1,8 @@
 /* Offline shell, scoped to the exact deployment path (including GitHub Pages repository). */
 const SCOPE=new URL("./",self.location.href).pathname;
 const PREFIX="buddyhub-offline-shell:"+SCOPE+":";
-const CACHE=PREFIX+"hybrid-v25",BUILD="hybrid25";
-const FILES=["./","./index.html","./styles.css?v=hybrid25","./theme.js?v=hybrid25","./vendor/jsQR.js?v=hybrid25","./payment-qr.js?v=hybrid25","./compat.js?v=hybrid25","./core.js?v=hybrid25","./cloud.js?v=hybrid25","./app.js?v=hybrid25","./timezone.js?v=hybrid25","./manifest.webmanifest","./icon-192.png","./icon-512.png","./maskable-512.png"];
+const CACHE=PREFIX+"hybrid-v26",BUILD="hybrid26";
+const FILES=["./","./index.html","./styles.css?v=hybrid26","./theme.js?v=hybrid26","./vendor/jsQR.js?v=hybrid26","./payment-qr.js?v=hybrid26","./compat.js?v=hybrid26","./core.js?v=hybrid26","./cloud.js?v=hybrid26","./app.js?v=hybrid26","./timezone.js?v=hybrid26","./manifest.webmanifest","./icon-192.png","./icon-512.png","./maskable-512.png"];
 const absolute=FILES.map(f=>new URL(f,self.location.href).href);
 self.addEventListener("install",event=>{event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(FILES.map(f=>new Request(f,{cache:"reload"})))).then(()=>self.skipWaiting()))});
 self.addEventListener("activate",event=>{event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key.startsWith(PREFIX)&&key!==CACHE).map(key=>caches.delete(key)))).then(()=>self.clients.claim()).then(async()=>{for(const client of await self.clients.matchAll({type:"window"}))client.postMessage({type:"buddyhub-version",build:BUILD})}))});

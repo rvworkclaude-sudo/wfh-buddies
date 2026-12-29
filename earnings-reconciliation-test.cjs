@@ -1,0 +1,27 @@
+const assert=require('node:assert/strict'),C=require('./core'),fs=require('fs'),vm=require('vm');
+const dt='2026-12-29',next='2026-12-30',d0='2026-12-20';
+const at=(d,t)=>C.at(d,t).toISOString(),b={id:'buddy',name:'Example',active:true,campaigns:['weekly','monthly'],limit:9,rates:{}};
+const weekly={id:'weekly',name:'Weekly',type:'hourly',rate:120,cutoff:'weekly',legacyCutoff:{anchor:'2026-11-07',type:'weekly'},delay:0};
+const monthly={id:'monthly',name:'Monthly',type:'hourly',rate:100,cutoff:'monthly',delay:0};
+const shift=(id,c,d,start,end,kind='work')=>({id,buddyId:b.id,campaignId:c,date:d,start,end,kind});
+const punch=(id,c,d,start,end,extra={},outDate=d)=>({id,buddyId:b.id,campaignId:c,date:d,in:at(d,start),out:end?at(outDate,end):null,rate:c==='weekly'?120:100,type:'hourly',...extra});
+const create=(shifts,punches)=>({...C.empty(),buddies:[structuredClone(b),{id:'other',name:'Other',campaigns:[],rates:{},active:true}],campaigns:[weekly,monthly],shifts,punches});
+let s=create([shift('s1','weekly',dt,'08:00','17:00')],[punch('p1','weekly',dt,'08:00','17:00',{legacyPay:{hours:9,amount:1080,groupPrimary:true,paidDay:false}})]);
+let original=JSON.stringify(s);let p=C.payroll(s,b.id,dt,dt,'weekly');assert.equal(p.hours,8);assert.equal(p.earned,960);assert.equal(JSON.stringify(s),original);
+assert.equal(p.rows[0].legacyPay.amount,1080);assert.equal(p.rows[0].legacyRecalculated,true);
+let imported={id:'legacy',buddyId:b.id,campaignId:'weekly',start:dt,end:dt,hours:9,net:1080,rows:[{id:'p1',date:dt,campaignId:'weekly',hours:9,amount:1080}],adjustments:[],legacyImported:true,paid:false};
+s.slips.push(imported);let calc=C.generateSlip(s,b.id,dt,dt,'weekly');assert.equal(calc.net,960);assert.notEqual(calc.id,imported.id);assert.equal(s.slips.length,2);assert.equal(imported.net,1080);assert.equal(C.statementReview(s,imported).difference,-120);
+calc.paid=true;assert.equal(C.payroll(s,b.id,dt,dt).paid,960);assert.equal(C.payroll(C.buddyPacket(s,b.id).state,b.id,dt,dt).paid,960);assert.equal(C.payroll(C.buddyPacket(s,b.id).state,b.id,dt,dt).unpaidNet,0);
+let locked=create([shift('s1','weekly',dt,'08:00','17:00')],[punch('p1','weekly',dt,'08:00','17:00',{legacyPay:{hours:9,amount:1080,groupPrimary:true,paidDay:true}})]);
+assert.equal(C.payroll(locked,b.id,dt,dt).earned,1080);assert.equal(C.payroll(locked,b.id,dt,dt).paid,1080);
+let orphan=create([shift('s1','weekly',dt,'08:00','17:00')],[punch('p2','weekly',dt,'08:00','17:00',{legacyPay:{hours:0,amount:0,groupPrimary:false,groupSize:2}})]);
+assert.equal(C.payroll(orphan,b.id,dt,dt).net,960);
+let late=create([shift('s1','weekly',dt,'08:00','11:00'),shift('s2','monthly',dt,'11:00','20:00')],[punch('p1','weekly',dt,'08:00','14:00'),punch('p2','monthly',dt,'11:00','20:00')]);assert.equal(C.payroll(late,b.id,dt,dt).hours,11);assert.equal(C.payroll(late,b.id,dt,dt,'monthly').hours,8);
+let night=create([shift('s1','weekly',dt,'23:00','07:00'),shift('s2','monthly',next,'05:00','13:00')],[punch('p1','weekly',dt,'23:00','07:00',{},next),punch('p2','monthly',next,'05:00','13:00')]);assert.equal(C.payroll(night,b.id,dt,next).hours,14);assert.equal(C.payroll(night,b.id,next,next).hours,6);
+let off=create([shift('off','weekly',dt,'00:00','00:00','off')],[punch('p1','weekly',dt,'08:00','17:00')]);assert.equal(C.payroll(off,b.id,dt,dt).earned,0);
+let cycles=create([shift('s0','monthly',d0,'08:00','14:00'),shift('s1','weekly',d0,'08:00','11:00'),shift('s2','weekly',dt,'08:00','11:00')],[punch('p0','monthly',d0,'08:00','14:00'),punch('p1','weekly',d0,'08:00','11:00'),punch('p2','weekly',dt,'08:00','11:00')]);let curr=C.currentPayroll(cycles,b.id,dt);assert.deepEqual(curr.cycles.map(x=>x.range),[['2026-12-26','2027-01-01'],['2026-12-01','2026-12-31']]); // weekly old shift overlaps monthly; weekly current is isolated
+assert.equal(curr.net,curr.cycles.reduce((n,c)=>n+c.net,0));assert.equal(curr.net,C.currentPayroll(C.buddyPacket(cycles,b.id).state,b.id,dt).net);
+let cents=create([shift('s','weekly',dt,'08:00','09:00')],Array.from({length:3},(_,i)=>({...punch('p'+i,'weekly',dt,'08:00','08:01'),in:new Date(+new Date(at(dt,'08:00'))+i*1000).toISOString(),out:new Date(+new Date(at(dt,'08:00'))+(i+1)*1000).toISOString()})));assert.equal(C.payroll(cents,b.id,dt,dt).net,.1);
+let own=C.buddyPacket(s,b.id).state,other=C.buddyPacket(s,'other').state;assert.equal(own.slips.length,2);assert.equal(other.slips.length,0);
+let code=fs.readFileSync('02_worker_code.js','utf8');let ctx=vm.createContext({console,crypto:require('crypto').webcrypto,Intl,Date,URL,structuredClone});vm.runInContext(code.slice(0,code.indexOf('const C=globalThis.BuddyCore')),ctx);assert.equal(ctx.BuddyCore.payroll(s,b.id,dt,dt).earned,960);
+console.log('PASS: source preserved, unpaid historical recalculation, paid locks, orphan grouped import, overlapping campaigns, overnight date boundaries, day off, current cycle parity, centavo rounding, statement privacy, worker parity');
