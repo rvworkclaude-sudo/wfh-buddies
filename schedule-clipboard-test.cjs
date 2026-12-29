@@ -1,0 +1,18 @@
+const assert=require('node:assert/strict'),C=require('./core');
+const s=C.empty();s.buddies=[{id:'a',name:'A',campaigns:['c','d'],limit:8,active:true},{id:'b',name:'B',campaigns:['c','d'],limit:8,active:true},{id:'other',name:'Other',campaigns:['c'],limit:8,active:true}];s.campaigns=[{id:'c',name:'C',rate:100,type:'hourly'},{id:'d',name:'D',rate:120,type:'hourly'}];
+const rows=[{id:'old1',buddyId:'a',date:'2026-12-29',campaignId:'c',start:'09:00',end:'12:00',kind:'work',legacyRate:999,legacySourceId:'legacy'},{id:'old2',buddyId:'a',date:'2026-12-29',campaignId:'d',start:'12:00',end:'20:00',kind:'work'}];s.shifts=structuredClone(rows);
+const clip=C.scheduleTemplate(rows);assert.deepEqual(Object.keys(clip[0]).sort(),['campaignId','end','kind','start']);assert.equal(C.pasteSchedule(s,'b','2027-01-04',clip).added,2);
+const pasted=s.shifts.filter(x=>x.buddyId==='b');assert(pasted.every(x=>x.date==='2027-01-04'&&!x.legacyRate&&!x.legacySourceId&&!rows.some(r=>r.id===x.id)));
+assert.equal(C.pasteSchedule(s,'b','2027-01-04',clip).skipped,2);
+let before=JSON.stringify(s);assert.throws(()=>C.pasteSchedule(s,'other','2027-01-04',clip),/assigned campaign/);assert.equal(JSON.stringify(s),before,'atomic paste');
+assert.throws(()=>C.pasteSchedule(s,'b','2027-01-04',[{campaignId:'c',start:'10:00',end:'11:00',kind:'work'}]),/overlaps/);
+assert.throws(()=>C.pasteSchedule(s,'b','2027-01-04',[{campaignId:'c',start:'00:00',end:'00:00',kind:'off'}]),/conflicting/);
+assert.equal(C.pasteSchedule(s,'b','2027-01-05',[{campaignId:'c',start:'22:00',end:'06:00',kind:'work'}]).added,1);
+assert.throws(()=>C.pasteSchedule(s,'b','2027-01-06',[{campaignId:'d',start:'05:00',end:'08:00',kind:'work'}]),/overlaps/);
+assert.throws(()=>C.pasteSchedule(s,'b','2027-03-14',[{campaignId:'c',start:'02:30',end:'04:00',kind:'work'}]),/does not exist/);
+s.punches.push({id:'p1',buddyId:'a',campaignId:'c',date:'2027-01-04',in:'2027-01-04T14:00:00Z',out:'2027-01-04T17:00:00Z'});
+assert.throws(()=>C.pasteSchedule(s,'a','2027-01-04',clip),/Attendance already exists/);
+s.slips.push({id:'paid',buddyId:'a',campaignId:'all',start:'2027-01-07',end:'2027-01-10',paid:true,adjustments:[],rows:[]});
+assert.throws(()=>C.pasteSchedule(s,'a','2027-01-08',clip),/paid statement/);
+let buddy=structuredClone(s);buddy.mode='buddy';assert.throws(()=>C.pasteSchedule(buddy,'b','2027-01-11',clip),/Only administrators/);
+console.log('PASS: single/day copy template, multi-campaign paste, no duplicate entries, atomic validation, invalid assignment, overlapping/overnight/off shifts, DST, paid and attendance locks, role guard.');

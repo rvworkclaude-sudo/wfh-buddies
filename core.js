@@ -181,9 +181,57 @@ function currentPayroll(s,bid,date=dateKey(),cid="all"){
  for(const k of ["hours","basic","future","earned","adjust","paid","paidAdjust","unpaidEarnings","unpaidNet","net","deduction"]){const value=cycles.reduce((sum,c)=>sum+(c[k]||0),0);out[k]=k==="hours"?value:round(value)}
  return out
 }
+// Deductions use the existing signed adjustment ledger: amounts remain backward compatible.
+// Schedule clipboard contains only planned shift fields and never copies attendance,
+ // legacy rate overrides, payroll snapshots, or imported record identifiers.
+function scheduleTemplate(rows){return rows.map(x=>({campaignId:x.campaignId,start:x.start,end:x.end,kind:x.kind}))}
+function pasteSchedule(s,bid,date,template){
+ assert(s.mode==="admin","Only administrators can paste schedules.");
+ assert(validDate(date)&&Array.isArray(template)&&template.length>0&&template.length<=100,"Copy one or more shifts first.");
+ const pending=[];let skipped=0;
+ for(const row of scheduleTemplate(template)){
+  checkCampaign(s,bid,row.campaignId);assert(validTime(row.start)&&validTime(row.end)&&["work","off","leave"].includes(row.kind),"The copied schedule contains an invalid shift.");
+  const n={id:id(),buddyId:bid,date,...row},existing=[...s.shifts,...pending].filter(x=>x.buddyId===bid);
+  if(existing.some(x=>x.date===date&&x.campaignId===n.campaignId&&x.kind===n.kind&&x.start===n.start&&x.end===n.end)){skipped++;continue}
+  assert(!s.slips.some(sl=>sl.paid&&slipCovers(sl,n)),"The destination belongs to a paid statement. Choose an unpaid date.");
+  assert(!s.punches.some(p=>p.buddyId===bid&&p.date===date&&p.campaignId===n.campaignId),"Attendance already exists for this campaign on the destination date. Edit the schedule manually if needed.");
+  const span=n.kind==="work"?shiftSpan(n):null;
+  assert(n.kind!=="work"||span.every(Number.isFinite)&&span[1]>span[0],"A pasted shift time does not exist in Eastern Time on the destination date.");
+  for(const e of existing){
+   if(e.date===date&&e.campaignId===n.campaignId&&(n.kind!=="work"||e.kind!=="work"))throw Error("The destination already has a conflicting work, leave or day-off entry. Existing schedules were kept.");
+   if(span&&e.kind==="work"&&e.date>=dayAdd(date,-1)&&e.date<=dayAdd(date,1)){
+    const ex=shiftSpan(e);if(ex.every(Number.isFinite)&&Math.min(span[1],ex[1])>Math.max(span[0],ex[0]))throw Error("A copied shift overlaps an existing shift. Existing schedules were kept.");
+   }
+  }
+  pending.push(n)
+ }
+ s.shifts.push(...pending);return {added:pending.length,skipped,shifts:pending}
+}
+function adjustmentTotals(rows=[]){
+ const bonuses=round(rows.reduce((n,a)=>n+Math.max(0,Number(a.amount)||0),0));
+ const deductions=round(rows.reduce((n,a)=>n+Math.max(0,-(Number(a.amount)||0)),0));
+ return {bonuses,deductions,adjust:round(bonuses-deductions)}
+}
+function adjustmentLocked(s,a){return !!a&&s.slips.some(sl=>sl.paid&&(slipCovers(sl,a)||(sl.adjustments||[]).some(x=>x.id===a.id)))}
+function saveAdjustment(s,f){
+ assert(s.mode==="admin","Only administrators can modify payroll adjustments.");
+ const old=f.id?find(s.adjustments,f.id):null;assert(!f.id||old,"Adjustment not found.");
+ assert(!adjustmentLocked(s,old),"This adjustment belongs to a paid statement and is locked.");
+ checkCampaign(s,f.buddyId,f.campaignId);assert(validDate(f.date),"Choose a valid work date.");
+ const amount=Number(f.amount),exchange=f.currency==="USD"?Number(f.exchange):1,reason=String(f.reason||"").trim();
+ assert(["bonus","deduction"].includes(f.kind),"Choose a bonus or deduction.");
+ assert(reason&&reason.length<=1000,"Enter a description (up to 1,000 characters).");
+ assert(Number.isFinite(amount)&&amount>0&&Number.isFinite(exchange)&&exchange>0,"Enter a positive amount and valid exchange rate.");
+ const value=round(amount*exchange);assert(Number.isFinite(value)&&value>0&&value<=999999999,"Enter a valid amount of at least ₱0.01.");
+ const n={...old,id:old?.id||id(),buddyId:f.buddyId,campaignId:f.campaignId,date:f.date,amount:f.kind==="deduction"?-value:value,reason,updatedAt:iso()};
+ assert(!adjustmentLocked(s,n),"This date is covered by a paid statement. Choose an unpaid date.");
+ upsert(s.adjustments,n);return n
+}
+function removeAdjustment(s,id){assert(s.mode==="admin","Only administrators can modify payroll adjustments.");const a=find(s.adjustments,id);assert(a,"Adjustment not found.");assert(!adjustmentLocked(s,a),"This adjustment belongs to a paid statement and is locked.");s.adjustments=s.adjustments.filter(x=>x.id!==id);return a}
 function statementReview(s,slip){
  const p=payroll(s,slip.buddyId,slip.start,slip.end,slip.campaignId);
- return {net:p.net,hours:p.hours,unpaidNet:p.unpaidNet,difference:round(p.net-slip.net),changed:Math.abs(p.net-slip.net)>.005||Math.abs(p.hours-slip.hours)>.005}
+ const signature=xs=>JSON.stringify((xs||[]).map(x=>[x.id,x.buddyId||slip.buddyId,x.campaignId,x.date,Number(x.amount),x.reason||""]).sort((a,b)=>String(a[0]).localeCompare(String(b[0]))));
+ return {net:p.net,hours:p.hours,unpaidNet:p.unpaidNet,difference:round(p.net-slip.net),changed:Math.abs(p.net-slip.net)>.005||Math.abs(p.hours-slip.hours)>.005||signature(p.adjustments)!==signature(slip.adjustments)}
 }
 function addAudit(s,actor,action,detail,before=null,after=null){s.audit.unshift({id:id(),at:iso(),actor,action,detail,before,after});s.audit=s.audit.slice(0,3000)}
 function currentStatus(s,b,now=new Date()){const d=dateKey(now);let clock=s.punches.find(p=>p.buddyId===b.id&&!p.out&&!p.legacyMissingOut);if(clock){let shift=s.shifts.find(x=>x.buddyId===b.id&&x.campaignId===clock.campaignId&&x.date===clock.date&&x.kind==="work");return shift&&+new Date(clock.in)>shiftSpan(shift)[0]+300000?"Clocked in late":"On the clock"}let shifts=s.shifts.filter(x=>x.buddyId===b.id&&x.date===d);if(s.punches.some(p=>p.buddyId===b.id&&p.date===d&&p.out))return "Done today";if(shifts.some(x=>x.kind==="leave"))return "On leave";let work=shifts.filter(x=>x.kind==="work").sort((a,b)=>a.start.localeCompare(b.start));if(!work.length)return "Off today";return +now>shiftSpan(work[0])[0]+300000?"Late / absent":"Not in yet"}
@@ -288,6 +336,6 @@ function validProfilePhoto(v){
  }catch{}
  return false;
 }
-const api={validProfilePhoto,metricPreset,metricConfig,validateMetricConfig,metricRound,dailyMetricId,isDailyMetric,dailyMetric,metricFields,metricWeek,metricTotals,validDailyMetric,makeDailyMetric,VERSION,STORAGE_KEY,PREVIOUS_KEY,TZ,normalizeEastern,id,iso,dateKey,timeKey,at,dayAdd,fmtDate,shortDate,fmtTime,weekday,money,round,initials,hour,validDate,validTime,validDateTime,assert,rangeFor,shiftSpan,overlapMinutes,empty,seed,find,upsert,getRate,payableLimit,payRows,payroll,currentPayroll,statementReview,paidRowSnapshots,addAudit,currentStatus,checkCampaign,clockIn,clockOut,savePunch,generateSlip,validateState,backup,restore,buddyPacket,enterBuddy,outgoing,mergeSubmission};
+const api={validProfilePhoto,metricPreset,metricConfig,validateMetricConfig,metricRound,dailyMetricId,isDailyMetric,dailyMetric,metricFields,metricWeek,metricTotals,validDailyMetric,makeDailyMetric,VERSION,STORAGE_KEY,PREVIOUS_KEY,TZ,normalizeEastern,id,iso,dateKey,timeKey,at,dayAdd,fmtDate,shortDate,fmtTime,weekday,money,round,initials,hour,validDate,validTime,validDateTime,assert,rangeFor,shiftSpan,overlapMinutes,empty,seed,find,upsert,getRate,payableLimit,payRows,payroll,currentPayroll,statementReview,scheduleTemplate,pasteSchedule,adjustmentTotals,adjustmentLocked,saveAdjustment,removeAdjustment,paidRowSnapshots,addAudit,currentStatus,checkCampaign,clockIn,clockOut,savePunch,generateSlip,validateState,backup,restore,buddyPacket,enterBuddy,outgoing,mergeSubmission};
 global.BuddyCore=api;if(typeof module!=="undefined"&&module.exports)module.exports=api;
 })(typeof globalThis!=="undefined"?globalThis:window);
