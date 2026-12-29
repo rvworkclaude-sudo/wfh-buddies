@@ -446,3 +446,16 @@ h1,h2,h3,.panelhead h2,.settingsrow strong,.stat-value,.brand strong{overflow-wr
  .metric-card-actions .btn,.metric-today-row .btn{font-size:12px;min-height:40px}
 }
 @media(max-width:350px){.metric-filters,.metric-def-inputs,.metric-target-fields{grid-template-columns:1fr}.metric-card-actions{flex-direction:column}}
+
+/* Buddy profile photos: consistent circular thumbnails that never expand the layout. */
+.avatar.avatar-photo{overflow:hidden;position:relative;flex-shrink:0;background:var(--soft)}
+.avatar.avatar-photo>img{display:block;width:100%;height:100%;object-fit:cover;object-position:center;border-radius:inherit}
+.photo-preview{display:flex;justify-content:center;align-items:center;padding:8px 0}
+.photo-preview .avatar{font-size:30px}
+.photo-help{text-align:center;line-height:1.5;color:var(--muted);font-size:14px}
+.photo-status{min-height:1.4em;overflow-wrap:anywhere}
+#profile-photo-file{width:100%;min-width:0;max-width:100%;font-size:14px;overflow:hidden}
+.profile-photo-row{gap:12px;flex-wrap:wrap}
+.profile-photo-row>div{min-width:0;flex:1 1 180px}
+.profile-photo-row .btn{flex-shrink:0}
+@media(max-width:420px){.profile-photo-row>.btn{width:100%}.photo-help{font-size:13px}}

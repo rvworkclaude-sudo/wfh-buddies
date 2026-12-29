@@ -149,6 +149,24 @@ function mergeSubmission(s,p){
  for(const r of p.messages){if(!r||typeof r.id!=="string"||r.from!==b.id||!["team","admin",...s.buddies.map(x=>x.id)].includes(r.to)||!validDateTime(r.at)||typeof r.body!=="string"||find(s.messages,r.id))continue;s.messages.push({id:r.id,from:b.id,to:r.to,body:r.body.slice(0,5000),at:r.at,badge:r.badge?String(r.badge).slice(0,60):undefined});counts.messages++}
  addAudit(s,s.owner.name,"Import Buddy submission",b.name+" · "+JSON.stringify(counts));return counts
 }
-const api={metricPreset,metricConfig,validateMetricConfig,metricRound,dailyMetricId,isDailyMetric,dailyMetric,metricFields,metricWeek,metricTotals,validDailyMetric,makeDailyMetric,VERSION,STORAGE_KEY,PREVIOUS_KEY,TZ,id,iso,dateKey,timeKey,at,dayAdd,fmtDate,shortDate,fmtTime,weekday,money,round,initials,hour,validDate,validTime,validDateTime,assert,rangeFor,shiftSpan,overlapMinutes,empty,seed,find,upsert,getRate,payRows,payroll,addAudit,currentStatus,checkCampaign,clockIn,clockOut,savePunch,generateSlip,validateState,backup,restore,buddyPacket,enterBuddy,outgoing,mergeSubmission};
+// Only small, canvas-generated JPEG thumbnails are shared; never accept arbitrary image URLs or SVG.
+function validProfilePhoto(v){
+ if(typeof v!=="string"||v.length>26000||!/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(v))return false;
+ try{
+  const base=v.slice(23);if(base.length%4!==0)return false;const b=atob(base);
+  const u=i=>b.charCodeAt(i);if(b.length<32||u(0)!==255||u(1)!==216||u(b.length-2)!==255||u(b.length-1)!==217)return false;
+  // Check the actual frame header before any image is rendered: a small square raster only.
+  for(let i=2;i+3<b.length;){
+   if(u(i++)!==255)return false;while(i<b.length&&u(i)===255)i++;const marker=u(i++);
+   if(marker===218||marker===217)return false;
+   if(marker===0||marker===216||marker>=208&&marker<=215)return false;
+   const len=u(i)*256+u(i+1);if(len<2||i+len>b.length)return false;
+   if(marker===192||marker===194){if(len<8||u(i+2)!==8)return false;const h=u(i+3)*256+u(i+4),w=u(i+5)*256+u(i+6);return w===h&&w>=96&&w<=256;}
+   i+=len;
+  }
+ }catch{}
+ return false;
+}
+const api={validProfilePhoto,metricPreset,metricConfig,validateMetricConfig,metricRound,dailyMetricId,isDailyMetric,dailyMetric,metricFields,metricWeek,metricTotals,validDailyMetric,makeDailyMetric,VERSION,STORAGE_KEY,PREVIOUS_KEY,TZ,id,iso,dateKey,timeKey,at,dayAdd,fmtDate,shortDate,fmtTime,weekday,money,round,initials,hour,validDate,validTime,validDateTime,assert,rangeFor,shiftSpan,overlapMinutes,empty,seed,find,upsert,getRate,payRows,payroll,addAudit,currentStatus,checkCampaign,clockIn,clockOut,savePunch,generateSlip,validateState,backup,restore,buddyPacket,enterBuddy,outgoing,mergeSubmission};
 global.BuddyCore=api;if(typeof module!=="undefined"&&module.exports)module.exports=api;
 })(typeof globalThis!=="undefined"?globalThis:window);

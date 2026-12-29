@@ -3,9 +3,9 @@
   "use strict";
   const MANILA = "Asia/Manila", EASTERN = "America/New_York";
   const KEY = "buddyhub-display-timezone:" + (global.location ? new URL("./", global.location.href).pathname : "/");
-  const normalize = zone => zone === EASTERN ? EASTERN : MANILA;
+  const normalize = zone => zone === MANILA ? MANILA : EASTERN;
   function load() {
-    try { return normalize(global.localStorage.getItem(KEY)); } catch { return MANILA; }
+    try { return normalize(global.localStorage.getItem(KEY)); } catch { return EASTERN; }
   }
   function save(zone) {
     zone = normalize(zone);
