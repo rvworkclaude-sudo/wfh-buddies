@@ -918,3 +918,12 @@ input[type=checkbox],input[type=radio]{accent-color:var(--accent-dark)}
 .payroll-period-note svg{flex:none}
 .pay-cycle-row .pay-cycle-value{min-width:0}
 @media(max-width:767px){.payroll-period-note{align-items:flex-start;padding:12px}.pay-cycle-row{flex-wrap:wrap}.pay-cycle-row small{white-space:normal}}
+
+/* Attendance confirmation is distinct from offline app readiness. */
+.attendance-sync-strip{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 14px;margin:0 0 16px;border:1px solid var(--line);border-radius:12px;background:var(--panel,var(--surface));color:var(--muted);font-size:13px;line-height:1.45;min-width:0}
+.attendance-sync-info{display:flex;align-items:center;gap:9px;flex:1 1 220px;min-width:0}
+.attendance-sync-info svg{flex:none;color:var(--accent)}
+.attendance-sync-info span{overflow-wrap:anywhere;min-width:0}
+.attendance-sync-strip.sync-attention{border-color:var(--warning,#b87926)}
+.attendance-sync-strip .btn{flex:none;white-space:nowrap}
+@media(max-width:420px){.attendance-sync-strip{padding:10px;gap:8px}.attendance-sync-strip .btn{width:100%;justify-content:center}}
