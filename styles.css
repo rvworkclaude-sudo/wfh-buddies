@@ -912,3 +912,9 @@ input[type=checkbox],input[type=radio]{accent-color:var(--accent-dark)}
 .auth-intro .brand strong span{color:#a99cf5}
 .auth-intro .brand small,.auth-eyebrow{color:#e1dbff}
 .auth-intro .brandmark{box-shadow:0 5px 17px #16103d40}
+
+/* Campaign payroll register: no combined payment action, readable on small screens. */
+.payroll-period-note{margin:0;background:var(--soft);color:var(--text);border:1px solid var(--accent-line)}
+.payroll-period-note svg{flex:none}
+.pay-cycle-row .pay-cycle-value{min-width:0}
+@media(max-width:767px){.payroll-period-note{align-items:flex-start;padding:12px}.pay-cycle-row{flex-wrap:wrap}.pay-cycle-row small{white-space:normal}}
