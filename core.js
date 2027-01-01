@@ -95,13 +95,17 @@ function seed(){
 const find=(a,x)=>a.find(r=>r.id===x);
 const upsert=(a,x)=>{let i=a.findIndex(r=>r.id===x.id);if(i<0)a.push(x);else a[i]=x};
 function getRate(s,b,c){return b.rates?.[c.id]??c.rate}
-// Each campaign has its own payable limit for each Buddy and Eastern work date.
-// A 9-hour scheduled/recorded span pays at most 8 hours, with no second lunch deduction.
-const CAMPAIGN_PAYABLE_MAX=8;
-function payableLimit(b){const configured=Number(b?.limit??CAMPAIGN_PAYABLE_MAX);return Math.max(0,Math.min(CAMPAIGN_PAYABLE_MAX,Number.isFinite(configured)?configured:CAMPAIGN_PAYABLE_MAX))}
+// Work dates are Eastern. Each campaign/day has one unpaid lunch hour when
+// its scheduled work intervals total more than eight hours. No fixed hourly cap.
 function campaignDayKey(date,cid){return JSON.stringify([date,cid])}
 function validWorkSpans(shifts){return shifts.map(shiftSpan).filter(([a,z])=>Number.isFinite(a)&&Number.isFinite(z)&&z>a)}
 function dayCampaignShifts(s,bid,date,cid){return s.shifts.filter(x=>x.buddyId===bid&&x.date===date&&x.campaignId===cid&&x.kind==="work")}
+function scheduledMinutes(shifts){
+ const spans=validWorkSpans(shifts);
+ return spans.length?overlapMinutes(Math.min(...spans.map(x=>x[0])),Math.max(...spans.map(x=>x[1])),spans):0
+}
+function lunchBudget(shifts){return scheduledMinutes(shifts)>480+1e-7?60:0}
+function plannedPayableMinutes(shifts){return Math.max(0,scheduledMinutes(shifts)-lunchBudget(shifts))}
 function paymentKey(type,key,shifts,a,z){return type==="shift"?key+":"+(shifts.find(sh=>overlapMinutes(a,z,validWorkSpans([sh]))>0)?.id||"unscheduled"):key}
 function paidRowSnapshots(s,bid){
  const rows=new Map();
@@ -123,10 +127,9 @@ function payRows(s,bid,start,end,cid){
  // Allocate across the full timeline before filtering, so a neighboring overnight
  // shift cannot be counted differently depending on the report's date range.
  const punches=s.punches.filter(p=>p.buddyId===bid).sort((a,b)=>+new Date(a.in)-+new Date(b.in)||String(a.id).localeCompare(String(b.id)));
- const used=new Map(),daily=new Set(),occupied=new Map(),result=[],snapshots=paidRowSnapshots(s,bid),limit=payableLimit(b)*60,fixed=new Map(),roundedGroups=new Map();
+ const lunchUsed=new Map(),daily=new Set(),occupied=new Map(),result=[],snapshots=paidRowSnapshots(s,bid),fixed=new Map(),roundedGroups=new Map();
  const reserve=(p,minutes,type,amount,eligibleSpans)=>{
   const key=campaignDayKey(p.date,p.campaignId),a=+new Date(p.in),z=p.out?+new Date(p.out):a;
-  used.set(key,(used.get(key)||0)+Math.max(0,minutes));
   if(z>a&&!p.legacyMissingOut){
    for(const [x,y] of eligibleSpans||[[a,z]])if(y>x){
     // Index the eligible intervals by actual ET date, including overnight intervals.
@@ -141,30 +144,39 @@ function payRows(s,bid,start,end,cid){
   const a=+new Date(p.in),z=p.out?+new Date(p.out):a,spans=validWorkSpans(dayCampaignShifts(s,bid,p.date,p.campaignId));
   return (spans.length?spans:[[a,z]]).map(([x,y])=>[Math.max(x,a),Math.min(y,z)]).filter(([x,y])=>y>x)
  };
+ const creditLockedLunch=(p,row)=>{
+  const shifts=dayCampaignShifts(s,bid,p.date,p.campaignId),budget=lunchBudget(shifts);
+  if(!budget||!p.out||p.legacyMissingOut)return;
+  const a=+new Date(p.in),z=+new Date(p.out),worked=overlapMinutes(a,z,validWorkSpans(shifts)),key=campaignDayKey(p.date,p.campaignId);
+  const prior=Number.isFinite(row.lunchMinutes)?row.lunchMinutes:Math.max(0,worked-row.minutes);
+  lunchUsed.set(key,Math.min(budget,(lunchUsed.get(key)||0)+Math.max(0,prior)))
+ };
  // Lock paid statement rows and paid legacy daily totals. Unpaid imported
  // attendance is recalculated from actual punches; legacyPay stays immutable.
  for(const p of punches){
   const q=snapshots.get(p.id);
   if(q&&q.date===p.date&&q.campaignId===p.campaignId&&(!q.buddyId||q.buddyId===bid)){
-   const row={hours:q.hours,minutes:q.hours*60,amount:q.amount,rate:q.rate??p.rate,type:q.type??p.type,late:q.late||0,flag:q.flag||"Complete",cappedMinutes:q.cappedMinutes||0,paidSnapshot:true};
-   fixed.set(p.id,row);reserve(p,row.minutes,row.type,row.amount,lockedIntervals(p));continue
+   const row={hours:q.hours,minutes:q.hours*60,amount:q.amount,rate:q.rate??p.rate,type:q.type??p.type,late:q.late||0,flag:q.flag||"Complete",cappedMinutes:q.cappedMinutes||0,...(Number.isFinite(q.lunchMinutes)?{lunchMinutes:q.lunchMinutes}:{}),...(Number.isFinite(q.outsideMinutes)?{outsideMinutes:q.outsideMinutes}:{}),...(Number.isFinite(q.overlapMinutes)?{overlapMinutes:q.overlapMinutes}:{}),paidSnapshot:true};
+   fixed.set(p.id,row);creditLockedLunch(p,row);reserve(p,row.minutes,row.type,row.amount,lockedIntervals(p));continue
   }
   if(p.legacyMissingOut||importedPaid(s,p)){
    const q=p.legacyPay||{hours:0,amount:0};
    fixed.set(p.id,{hours:q.hours,minutes:q.hours*60,amount:q.amount,rate:p.rate,type:p.type,late:0,flag:p.legacyMissingOut?"Missing clock-out · review":q.groupPrimary?"Imported · paid (locked)":"Included in paid daily total",cappedMinutes:0});
-   reserve(p,q.hours*60,p.type,q.amount,lockedIntervals(p))
+   creditLockedLunch(p,fixed.get(p.id));reserve(p,q.hours*60,p.type,q.amount,lockedIntervals(p))
   }
  }
  for(const p of punches){
   const c=find(s.campaigns,p.campaignId),a=+new Date(p.in),z=p.out?+new Date(p.out):a,actual=p.out?Math.max(0,(z-a)/60000):0,base={...p,buddy:b.name,campaign:c?.name||"Unknown campaign",actual:actual/60};
   if(fixed.has(p.id)){result.push({...base,...fixed.get(p.id)});continue}
-  const shifts=dayCampaignShifts(s,bid,p.date,p.campaignId),spans=validWorkSpans(shifts),explicitOff=s.shifts.some(sh=>sh.buddyId===bid&&sh.campaignId===p.campaignId&&sh.date===p.date&&sh.kind!=="work"),intervals=shifts.length?spans:explicitOff?[]:[[a,z]],worked=overlapMinutes(a,z,intervals);
+  const shifts=dayCampaignShifts(s,bid,p.date,p.campaignId),spans=validWorkSpans(shifts),explicitOff=s.shifts.some(sh=>sh.buddyId===bid&&sh.campaignId===p.campaignId&&sh.date===p.date&&sh.kind!=="work"),intervals=spans,worked=overlapMinutes(a,z,intervals);
   const prior=[];if(z>a)for(let day=dateKey(a),last=dateKey(z-1);day<=last;day=dayAdd(day,1))prior.push(...(occupied.get(day)||[]));
   const overlap=overlapMinutes(a,z,prior);
   // Subtract only the portion of overlap that was eligible for pay, not time outside the shift.
   const intersections=intervals.flatMap(([x,y])=>prior.map(([u,v])=>[Math.max(x,u),Math.min(y,v)]));
   const eligible=Math.max(0,worked-overlapMinutes(a,z,intersections));
-  const key=campaignDayKey(p.date,p.campaignId),cap=Math.max(0,limit-(used.get(key)||0)),minutes=Math.min(cap,eligible),cappedMinutes=Math.max(0,eligible-minutes);
+  const key=campaignDayKey(p.date,p.campaignId),lunchRemaining=Math.max(0,lunchBudget(shifts)-(lunchUsed.get(key)||0));
+  const lunchMinutes=Math.min(lunchRemaining,eligible),minutes=Math.max(0,eligible-lunchMinutes),outsideMinutes=Math.max(0,actual-worked),overlapExcluded=Math.max(0,worked-eligible);
+  lunchUsed.set(key,(lunchUsed.get(key)||0)+lunchMinutes);
   const rate=Number(p.rate??(c?getRate(s,b,c):0))||0,type=p.type??c?.type??"hourly",payKey=paymentKey(type,key,shifts,a,z);
   let amount;
   if(type==="hourly"){
@@ -176,8 +188,8 @@ function payRows(s,bid,start,end,cid){
   const eligibleSpans=intervals.map(([x,y])=>[Math.max(a,x),Math.min(z,y)]).filter(([x,y])=>y>x);
   reserve(p,minutes,type,amount,eligibleSpans);
   const late=spans.length?Math.max(0,Math.floor((a-Math.min(...spans.map(x=>x[0])))/60000)):0;
-  const flag=!p.out?"Missing clock-out":overlap>0?"Overlap":late>5?"Late":explicitOff&&!shifts.length?"Day off · review":!shifts.length?"Unscheduled":!spans.length?"Check schedule":worked<actual-.01?"Outside shift":p.edited?"Edited":"Complete";
-  result.push({...base,hours:minutes/60,minutes,rate,type,amount:round(amount),late,flag,cappedMinutes,legacyRecalculated:!!p.legacyPay});
+  const flag=!p.out?"Missing clock-out":overlap>0?"Overlap":late>5?"Late":explicitOff&&!shifts.length?"Day off · review":!shifts.length?"Unscheduled · review":!spans.length?"Check schedule":worked<actual-.01?"Outside shift":p.edited?"Edited":"Complete";
+  result.push({...base,hours:minutes/60,minutes,rate,type,amount:round(amount),late,flag,lunchMinutes,outsideMinutes,overlapMinutes:overlapExcluded,cappedMinutes:0,legacyRecalculated:!!p.legacyPay});
  }
  return result.filter(r=>r.date>=start&&r.date<=end&&(!cid||cid==="all"||r.campaignId===cid))
 }
@@ -189,12 +201,13 @@ function paidAdjustment(s,a){return s.slips.some(sl=>sl.paid&&slipCovers(sl,a)&&
 function payroll(s,bid,start,end,cid){
  const b=find(s.buddies,bid);if(!b)return {rows:[],adjustments:[],hours:0,basic:0,earned:0,net:0,future:0,adjust:0,deduction:0};
  const rows=payRows(s,bid,start,end,cid),adjustments=s.adjustments.filter(a=>a.buddyId===bid&&a.date>=start&&a.date<=end&&(!cid||cid==="all"||a.campaignId===cid));
- let basic=0,future=0;const used=new Map(),daily=new Set(),planned=new Map(),limit=payableLimit(b)*60;
+ let basic=0,future=0;const lunchUsed=new Map(),daily=new Set(),planned=new Map();
  const shifts=s.shifts.filter(x=>x.buddyId===bid&&x.kind==="work"&&x.date>=start&&x.date<=end).slice().sort((a,b)=>a.date.localeCompare(b.date)||a.start.localeCompare(b.start)||a.id.localeCompare(b.id));
  for(const sh of shifts){
   const c=find(s.campaigns,sh.campaignId),span=validWorkSpans([sh])[0];if(!c||!span)continue;
-  const [a,z]=span,key=campaignDayKey(sh.date,sh.campaignId),previous=planned.get(key)||[],work=Math.max(0,(z-a)/60000-overlapMinutes(a,z,previous)),min=Math.min(work,Math.max(0,limit-(used.get(key)||0)));
-  planned.set(key,[...previous,span]);used.set(key,(used.get(key)||0)+min);
+  const [a,z]=span,key=campaignDayKey(sh.date,sh.campaignId),previous=planned.get(key)||[],work=Math.max(0,(z-a)/60000-overlapMinutes(a,z,previous));
+  const lunch=Math.min(work,Math.max(0,lunchBudget(dayCampaignShifts(s,bid,sh.date,sh.campaignId))-(lunchUsed.get(key)||0))),min=Math.max(0,work-lunch);
+  planned.set(key,[...previous,span]);lunchUsed.set(key,(lunchUsed.get(key)||0)+lunch);
   const rate=sh.legacyRate??getRate(s,b,c),type=sh.legacyRateType??c.type,payKey=type==="shift"?key+":"+sh.id:key,amount=type==="hourly"?min*rate/60:min>0&&!daily.has(payKey)?rate:0;
   if(min>0)daily.add(payKey);
   if(!cid||cid==="all"||sh.campaignId===cid){basic+=amount;if(sh.date>dateKey())future+=amount}
@@ -295,6 +308,7 @@ function recordCampaignPayment(s,slipId,date=dateKey()){
  assert(validDate(date)&&date>=sl.end,"The cutoff has not ended yet.");
  assert(!s.punches.some(p=>p.buddyId===sl.buddyId&&p.campaignId===sl.campaignId&&p.date>=sl.start&&p.date<=sl.end&&!p.out),"There is a missing clock-out in this period. Resolve it before recording payment.");
  assert(!statementReview(s,sl).changed,"Refresh this statement before recording payment.");
+ assert(!(sl.rows||[]).some(r=>r.flag==="Unscheduled · review"||r.flag==="Check schedule"),"Resolve attendance without a valid schedule before recording payment.");
  assert(sl.net>0,"There is no positive amount remaining to pay.");
  sl.paid=true;sl.paidDate=date;sl.updatedAt=iso();return sl
 }
@@ -412,6 +426,6 @@ function validProfilePhoto(v){
  }catch{}
  return false;
 }
-const api={validProfilePhoto,metricPreset,metricConfig,validateMetricConfig,metricRound,dailyMetricId,isDailyMetric,dailyMetric,metricFields,metricWeek,metricTotals,validDailyMetric,makeDailyMetric,VERSION,STORAGE_KEY,PREVIOUS_KEY,TZ,normalizeEastern,id,iso,dateKey,timeKey,at,dayAdd,fmtDate,shortDate,fmtTime,weekday,money,round,initials,hour,validDate,validTime,validDateTime,assert,rangeFor,campaignPayPolicy,campaignPeriod,campaignPeriods,shiftSpan,overlapMinutes,empty,seed,find,upsert,getRate,payableLimit,payRows,payroll,currentPayroll,campaignStatementData,generateCampaignSlip,recordCampaignPayment,statementReview,scheduleTemplate,pasteSchedule,adjustmentTotals,adjustmentLocked,saveAdjustment,removeAdjustment,paidRowSnapshots,addAudit,currentStatus,checkCampaign,clockIn,clockOut,savePunch,generateSlip,validateState,backup,restore,buddyPacket,enterBuddy,outgoing,mergeSubmission};
+const api={validProfilePhoto,metricPreset,metricConfig,validateMetricConfig,metricRound,dailyMetricId,isDailyMetric,dailyMetric,metricFields,metricWeek,metricTotals,validDailyMetric,makeDailyMetric,VERSION,STORAGE_KEY,PREVIOUS_KEY,TZ,normalizeEastern,id,iso,dateKey,timeKey,at,dayAdd,fmtDate,shortDate,fmtTime,weekday,money,round,initials,hour,validDate,validTime,validDateTime,assert,rangeFor,campaignPayPolicy,campaignPeriod,campaignPeriods,shiftSpan,overlapMinutes,empty,seed,find,upsert,getRate,scheduledMinutes,plannedPayableMinutes,payRows,payroll,currentPayroll,campaignStatementData,generateCampaignSlip,recordCampaignPayment,statementReview,scheduleTemplate,pasteSchedule,adjustmentTotals,adjustmentLocked,saveAdjustment,removeAdjustment,paidRowSnapshots,addAudit,currentStatus,checkCampaign,clockIn,clockOut,savePunch,generateSlip,validateState,backup,restore,buddyPacket,enterBuddy,outgoing,mergeSubmission};
 global.BuddyCore=api;if(typeof module!=="undefined"&&module.exports)module.exports=api;
 })(typeof globalThis!=="undefined"?globalThis:window);
